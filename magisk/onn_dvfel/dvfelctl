@@ -184,6 +184,26 @@ app_status() {
 # and while a FEL session runs it does nothing but wait for the session to end. Anything that
 # forks (status, app_request, apply, badge) runs only when something changed.
 POLL=2
+# Players that switch the refresh rate after their session started (Syncler: 1 s in with a local file,
+# 4-6 s with a streamed movie) turn the engine off, and the video plays the base layer only until it is
+# back on. So for the first FAST_TICKS x FAST_POLL s of a FEL session a separate loop checks every
+# FAST_POLL s (its own process: session_on and app_status in the main loop take 1-1.5 s at that moment).
+FAST_POLL=0.25
+FAST_TICKS=80
+# Builtins only (read, test, echo): runs every tick, also during a FEL play.
+engine_check() {
+  IFS= read -r act < $DATA/active 2>/dev/null
+  [ "$act" = lldv ] || return 0
+  # Display mode changes can switch the Dolby Vision engine off or force SDR.
+  IFS= read -r v < $P/dolby_vision_enable
+  [ "$v" = Y ] || { echo Y > $P/dolby_vision_enable; read -r up _ < /proc/uptime; log "monitor: engine back on (uptime $up)"; }
+  IFS= read -r v < $P/dolby_vision_policy
+  [ "$v" = 0 ] || { echo 0 > $P/dolby_vision_policy; read -r up _ < /proc/uptime; log "monitor: policy back to 0 (uptime $up)"; }
+}
+engine_watch() {
+  i=0
+  while [ $i -lt $FAST_TICKS ]; do sleep $FAST_POLL; engine_check; i=$((i + 1)); done
+}
 monitor() {
   was_asleep=0; was_fel=0; off_count=0; last_state=; tick=0
   mark=$DATA/req_mark
@@ -196,6 +216,8 @@ monitor() {
     IFS= read -r mode < /sys/class/display/mode
     if [ "$mode" = dummy_l ]; then was_asleep=1; continue; fi
     if [ $was_asleep = 1 ]; then was_asleep=0; sleep 4; load; apply; last_state=; fi
+    # first, before anything that forks or waits
+    engine_check
     IFS= read -r l < /sys/kernel/debug/dvfel/stats 2>/dev/null
     case "$l" in "fixes session 1"*) fel=1;; *) fel=0;; esac
     # Every new Dolby Vision stream (any player, any profile) gets the badge.
@@ -206,16 +228,19 @@ monitor() {
     fi
     # During a FEL play: only look for its end.
     if [ "$dvs_badge" = 1 ] && { [ $fel = 0 ] || [ $was_fel = 1 ]; }; then
-      dvs_badge=0; badge "$dvs_prof" "$dvs_el" "$dvs_sess"
+      dvs_badge=0; badge "$dvs_prof" "$dvs_el" "$dvs_sess" &
     fi
+    # (engine_check above also runs during a FEL play: a player that switches the refresh rate
+    # after its session started, Syncler, turns the engine off mid-play.)
     if [ $fel = 1 ] && [ $was_fel = 1 ]; then continue; fi
     if [ -f $APPDIR/request.conf ] && [ $APPDIR/request.conf -nt $mark ]; then
       app_request; : > $mark; load; last_state=
     fi
     if [ $fel = 1 ] && [ $was_fel = 0 ]; then
+      engine_watch &
       off_count=0; load; session_on
       # the stream badge waits for session_on, so it names the output mode
-      [ "$dvs_badge" = 1 ] && { dvs_badge=0; badge "$dvs_prof" "$dvs_el" "$dvs_sess"; }
+      [ "$dvs_badge" = 1 ] && { dvs_badge=0; badge "$dvs_prof" "$dvs_el" "$dvs_sess" & }
     elif [ $fel = 0 ] && [ "$WHEN" != always ]; then
       IFS= read -r act < $DATA/active 2>/dev/null
       if [ "$act" != idle ]; then
@@ -224,14 +249,7 @@ monitor() {
       fi
     fi
     [ $fel = 1 ] && off_count=0
-    IFS= read -r act < $DATA/active 2>/dev/null
-    if [ "$act" = lldv ]; then
-      # Display mode changes can switch the Dolby Vision engine off or force SDR.
-      IFS= read -r v < $P/dolby_vision_enable
-      [ "$v" = Y ] || { echo Y > $P/dolby_vision_enable; log "monitor: engine back on"; }
-      IFS= read -r v < $P/dolby_vision_policy
-      [ "$v" = 0 ] || { echo 0 > $P/dolby_vision_policy; log "monitor: policy back to 0"; }
-    fi
+    engine_check
     was_fel=$fel
     tick=$((tick + 1))
     state="$mode|$fel|$act"

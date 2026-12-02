@@ -9,8 +9,8 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.11.26.11** (smooth 24 Hz FEL on Dolby Vision TVs and LLDV, badge for every Dolby Vision video):
-[download `onn-dvfel-magisk-2026.11.26.11.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.11.26.11/onn-dvfel-magisk-2026.11.26.11.zip)
+**Latest release: 2026.12.01.2** (FEL in players that switch the refresh rate after the video starts, such as Syncler, with LLDV; smooth 24 Hz FEL on Dolby Vision TVs and LLDV):
+[download `onn-dvfel-magisk-2026.12.01.2.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.01.2/onn-dvfel-magisk-2026.12.01.2.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
 · FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
@@ -64,7 +64,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.11.26.11.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.11.26.11/onn-dvfel-magisk-2026.11.26.11.zip)**
+**[onn-dvfel-magisk-2026.12.01.2.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.01.2/onn-dvfel-magisk-2026.12.01.2.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -103,17 +103,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.11.26.11/onn-dvfel-magisk-2026.11.26.11.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.01.2/onn-dvfel-magisk-2026.12.01.2.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.11.26.11.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.01.2.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.11.26.11.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.01.2.zip'"
 adb reboot
 ```
 
@@ -345,6 +345,15 @@ doesn't match, the module refuses to load instead of guessing.
   buffers. A seek costs about 3–4 frames.
 
 ## Changelog
+
+### 2026.12.01.2
+- The engine is now back on within about half a second of such a refresh switch (was up to several seconds):
+  the monitor checks every 0.25 s for the first 20 s of a FEL play, and the badge no longer holds it up.
+
+### 2026.12.01.1
+- LLDV: a player that switches the refresh rate after the video has started (Syncler, about 1 s in) could turn the
+  Dolby Vision engine off for the whole play, so only the base layer was shown. The background monitor now puts the
+  engine back on during FEL plays too (about 2 s of base layer at most). Kernel module unchanged (2026.11.26.10).
 
 ### 2026.11.26.11
 - Settings app: removed the experimental *LLDV only while a FEL video plays* option (FEL never
