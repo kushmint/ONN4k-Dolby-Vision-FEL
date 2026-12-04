@@ -2,9 +2,14 @@
 # Control script for the onn 4K Pro Dolby Vision FEL module. Runs as root.
 # Usage: dvfelctl get | set KEY=VALUE... | apply | status | monitor
 #
-# The chosen output is "desired"; LLDV stays on while it is the output. WHEN=playback
-# (LLDV per FEL session) was removed in 2026.11.26.11: FEL never composed with it (the video
-# path is set up at video start while the engine is still off). Old settings read as always.
+# The chosen output is "desired"; LLDV stays on while it is the output.
+# WHEN=always: the DV engine follows the sink (policy 0): everything, home screen too, goes out
+#   through LLDV as HDR10.
+# WHEN=content: like Android's match content. The engine follows the source (policy 1): SDR and the
+#   home screen go out as SDR, HDR10 as HDR10 (engine bypass), Dolby Vision as LLDV. The forced sink
+#   and the 4:2:2 12-bit link stay set up, so a play needs no extra mode change.
+# WHEN=content is the default since 2026.12.04 (service.sh switches old saved settings once).
+# (WHEN=playback, LLDV switched on per FEL session, was removed in 2026.11.26.11; it reads as always.)
 MODDIR=/data/adb/modules/onn_dvfel
 DATA=/data/adb/onn_dvfel
 CONF=$DATA/settings.conf
@@ -14,10 +19,12 @@ P=/sys/module/aml_media/parameters
 H=/sys/class/amhdmitx/amhdmitx0
 M=/sys/module/dvfel/parameters
 LS=$MODDIR/lldv_setup.sh
-OFF_DELAY=3
 
-MODE=auto; NITS=499; META=A; BADGE=1; WHEN=always
-load() { [ -f $CONF ] && . $CONF; WHEN=always; }
+MODE=auto; NITS=499; META=A; BADGE=1; WHEN=content
+load() {
+  [ -f $CONF ] && . $CONF
+  case "$WHEN" in always|playback) WHEN=always; LPOL=0;; *) WHEN=content; LPOL=1;; esac
+}
 log() { echo "$(date '+%m-%d %H:%M:%S') $*"; }
 
 asleep() { [ "$(cat /sys/class/display/mode)" = dummy_l ]; }
@@ -58,7 +65,7 @@ set_nits() {
   X=$(tr -d ' \r\n' < $H/rawedid)
   echo "load $X" > $H/edid
   sleep 1
-  echo Y > $P/dolby_vision_enable; echo 0 > $P/dolby_vision_policy
+  echo Y > $P/dolby_vision_enable; echo $LPOL > $P/dolby_vision_policy
   echo "$NITS" > $M/lldv_peak_nits
 }
 
@@ -74,7 +81,7 @@ session_on() {
         log "session: LLDV setup failed, playing the HDR10 base layer"; D=off
         sh $LS engine_off 1
       fi
-      [ "$D" = lldv ] && set_meta;;
+      [ "$D" = lldv ] && { set_meta; echo $LPOL > $P/dolby_vision_policy; };;
     off) sh $LS engine_off 1;;
   esac
   echo "$D" > $DATA/active
@@ -99,8 +106,8 @@ apply() {
   if asleep; then log "apply: display asleep, will apply on wake"; return 0; fi
   T=$(target)
   echo "$T" > $DATA/desired
-  if in_session || { [ "$WHEN" = always ] && [ "$T" = lldv ]; }; then session_on; else session_off; fi
-  log "apply: mode=$MODE desired=$T nits=$NITS meta=$META"
+  if in_session || [ "$T" = lldv ]; then session_on; else session_off; fi
+  log "apply: mode=$MODE desired=$T nits=$NITS meta=$META when=$WHEN"
 }
 
 status() {
@@ -131,6 +138,7 @@ set_keys() {
       NITS=320|NITS=372|NITS=499|NITS=578|NITS=775|NITS=1037) NITS=$v;;
       META=A|META=B|META=C) META=$v;;
       BADGE=0|BADGE=1) BADGE=$v;;
+      WHEN=content) WHEN=content;;
       WHEN=playback|WHEN=always) WHEN=always;;
       *) echo "invalid $kv"; return 2;;
     esac
@@ -198,14 +206,14 @@ engine_check() {
   IFS= read -r v < $P/dolby_vision_enable
   [ "$v" = Y ] || { echo Y > $P/dolby_vision_enable; read -r up _ < /proc/uptime; log "monitor: engine back on (uptime $up)"; }
   IFS= read -r v < $P/dolby_vision_policy
-  [ "$v" = 0 ] || { echo 0 > $P/dolby_vision_policy; read -r up _ < /proc/uptime; log "monitor: policy back to 0 (uptime $up)"; }
+  [ "$v" = "$LPOL" ] || { echo $LPOL > $P/dolby_vision_policy; read -r up _ < /proc/uptime; log "monitor: policy back to $LPOL (uptime $up)"; }
 }
 engine_watch() {
   i=0
   while [ $i -lt $FAST_TICKS ]; do sleep $FAST_POLL; engine_check; i=$((i + 1)); done
 }
 monitor() {
-  was_asleep=0; was_fel=0; off_count=0; last_state=; tick=0
+  was_asleep=0; was_fel=0; last_state=; tick=0
   mark=$DATA/req_mark
   DVS=/sys/kernel/debug/dvfel/dvstream
   dvs_last=; IFS=' ' read -r dvs_last _ < $DVS 2>/dev/null
@@ -216,6 +224,9 @@ monitor() {
     IFS= read -r mode < /sys/class/display/mode
     if [ "$mode" = dummy_l ]; then was_asleep=1; continue; fi
     if [ $was_asleep = 1 ]; then was_asleep=0; sleep 4; load; apply; last_state=; fi
+    # settings changed from the command line (dvfelctl set): engine_check must use the new policy
+    cw=; while IFS= read -r kv; do case "$kv" in WHEN=*) cw=${kv#WHEN=};; esac; done < $CONF
+    [ -n "$cw" ] && [ "$cw" != "$WHEN" ] && load
     # first, before anything that forks or waits
     engine_check
     IFS= read -r l < /sys/kernel/debug/dvfel/stats 2>/dev/null
@@ -238,17 +249,10 @@ monitor() {
     fi
     if [ $fel = 1 ] && [ $was_fel = 0 ]; then
       engine_watch &
-      off_count=0; load; session_on
+      load; session_on
       # the stream badge waits for session_on, so it names the output mode
       [ "$dvs_badge" = 1 ] && { dvs_badge=0; badge "$dvs_prof" "$dvs_el" "$dvs_sess" & }
-    elif [ $fel = 0 ] && [ "$WHEN" != always ]; then
-      IFS= read -r act < $DATA/active 2>/dev/null
-      if [ "$act" != idle ]; then
-        off_count=$((off_count + 1))
-        [ $off_count -ge $OFF_DELAY ] && session_off
-      fi
     fi
-    [ $fel = 1 ] && off_count=0
     engine_check
     was_fel=$fel
     tick=$((tick + 1))

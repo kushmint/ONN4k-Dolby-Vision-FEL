@@ -13,6 +13,7 @@ import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -41,7 +42,7 @@ public class MainActivity extends Activity {
     RadioGroup modeGroup, metaGroup;
     SeekBar nitsBar;
     TextView nitsValue, statusView, messageView;
-    CheckBox badgeBox, advancedBox;
+    CheckBox badgeBox, advancedBox, matchBox;
     LinearLayout advanced;
     Button applyButton;
     boolean loaded;
@@ -63,7 +64,11 @@ public class MainActivity extends Activity {
 
         LinearLayout left = column();
         LinearLayout right = column();
-        page.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.1f));
+        // The left column scrolls, so the Advanced choices stay reachable with the D-pad on any screen.
+        ScrollView leftScroll = new ScrollView(this);
+        leftScroll.setVerticalScrollBarEnabled(false);
+        leftScroll.addView(left);
+        page.addView(leftScroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.1f));
         page.addView(right, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         right.setPadding(dp(32), 0, 0, 0);
 
@@ -74,7 +79,7 @@ public class MainActivity extends Activity {
         modeGroup.setOnCheckedChangeListener((g, id) -> updateEnabled());
         left.addView(modeGroup);
         left.addView(small("Automatic uses display-led when the display reports Dolby Vision, otherwise LLDV. "
-            + "LLDV stays on, including the home screen, so FEL composes from the first frame."));
+            + "With Match content, only Dolby Vision video goes out as LLDV."));
 
         left.addView(header("LLDV brightness target"));
         nitsBar = new SeekBar(this);
@@ -88,6 +93,11 @@ public class MainActivity extends Activity {
         nitsValue = text("", 16, true);
         nitsValue.setGravity(Gravity.CENTER_HORIZONTAL);
         left.addView(nitsValue);
+
+        matchBox = new CheckBox(this);
+        matchBox.setText("Match content (LLDV only for Dolby Vision video)");
+        matchBox.setTextSize(13);
+        left.addView(matchBox);
 
         badgeBox = new CheckBox(this);
         badgeBox.setText("Show a badge when Dolby Vision playback starts");
@@ -153,6 +163,7 @@ public class MainActivity extends Activity {
         modeGroup.check(1);
         metaGroup.check(101);
         nitsBar.setProgress(2);
+        matchBox.setChecked(true);
         badgeBox.setChecked(true);
         modeGroup.requestFocus();
     }
@@ -175,7 +186,7 @@ public class MainActivity extends Activity {
         pendingReq = System.currentTimeMillis();
         String req = "MODE=" + MODES[mode] + "\nNITS=" + NITS[nitsBar.getProgress()] + "\nMETA=" + META[meta]
             + "\nBADGE=" + (badgeBox.isChecked() ? 1 : 0)
- + "\nWHEN=always\nREQ=" + pendingReq + "\n";
+            + "\nWHEN=" + (matchBox.isChecked() ? "content" : "always") + "\nREQ=" + pendingReq + "\n";
         try {
             File tmp = new File(getFilesDir(), "request.tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(req.getBytes(StandardCharsets.UTF_8)); }
@@ -209,6 +220,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < NITS.length; i++) if (String.valueOf(NITS[i]).equals(s.get("NITS"))) nitsBar.setProgress(i);
             nitsValue.setText(NITS[nitsBar.getProgress()] + " nits");
             badgeBox.setChecked(!"0".equals(s.get("BADGE")));
+            matchBox.setChecked("content".equals(s.get("WHEN")));
             updateEnabled();
             messageView.setText("");
         }
@@ -289,6 +301,7 @@ public class MainActivity extends Activity {
         boolean lldv = mode == 0 || mode == 2;
         nitsBar.setEnabled(lldv);
         nitsValue.setAlpha(lldv ? 1f : 0.4f);
+        matchBox.setEnabled(lldv);
     }
 
     static String yes(String v) { return "1".equals(v) ? "yes" : "no"; }

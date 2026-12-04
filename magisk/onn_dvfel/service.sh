@@ -6,6 +6,13 @@ DATA=/data/adb/onn_dvfel
 LOG=$DATA/log.txt
 mkdir -p $DATA
 [ -f $DATA/settings.conf ] || cp $MODDIR/settings.conf $DATA/settings.conf
+# 2026.12.04: match content (WHEN=content) is the default. Older versions always saved
+# WHEN=always (there was no choice), so switch those once; a later choice is kept.
+if [ ! -f $DATA/when_migrated ]; then
+  sed -i 's/^WHEN=.*/WHEN=content/' $DATA/settings.conf
+  grep -q '^WHEN=' $DATA/settings.conf || echo WHEN=content >> $DATA/settings.conf
+  : > $DATA/when_migrated
+fi
 log() { echo "$(date '+%m-%d %H:%M:%S') $*" >> $LOG; }
 [ -f $LOG ] && [ "$(wc -c < $LOG)" -gt 200000 ] && mv $LOG $LOG.old
 

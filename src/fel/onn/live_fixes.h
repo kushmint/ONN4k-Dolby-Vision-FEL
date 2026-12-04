@@ -394,7 +394,8 @@ MODULE_PARM_DESC(lldv_src_fall,"Movie MaxFALL in nits");
 static unsigned int lldv_limit_nits;
 module_param(lldv_limit_nits,uint,0644);
 MODULE_PARM_DESC(lldv_limit_nits,"Upper limit for the reported peak, MaxCLL and MaxFALL in nits, 0 = off");
-static unsigned long lldv_ll_seen,lldv_sent;
+static unsigned long lldv_ll_seen,lldv_sent,lldv_sdr_sent;
+static bool lldv_drm_on;  /* our HDR10 DRM infoframe is out (cleared by lldv_signal_sdr) */
 
 static unsigned long comp_w_in,comp_w_out,comp_w_out_lr;static u32 comp_w_out_val;
 static bool comp_seen_el;
@@ -423,7 +424,7 @@ static int regs_show(struct seq_file *m,void *v)
  seq_printf(m,"gate total=%lu paired=%lu el=%lu paired_el=%lu\n",ee_total,ee_paired,ee_el,ee_paired_el);
  seq_printf(m,"core1a_f3 total=%lu new_el=%lu el_bit=%lu\n",f3_total,f3_new_el,f3_el_bit);
  seq_printf(m,"path_ctrl el_fixed=%lu el_forced=%lu\n",path_el_fixed,path_el_forced);
- seq_printf(m,"lldv force422=%d hdr10=%d nits=%u meta=%u src=%u/%u/%u/%u limit=%u ll_seen=%lu sent=%lu\n",lldv_force_422,lldv_hdr10,lldv_peak_nits,lldv_meta,lldv_src_max_lum,lldv_src_min_lum,lldv_src_cll,lldv_src_fall,lldv_limit_nits,lldv_ll_seen,lldv_sent);
+ seq_printf(m,"lldv force422=%d hdr10=%d nits=%u meta=%u src=%u/%u/%u/%u limit=%u ll_seen=%lu sent=%lu sdr_sent=%lu drm_on=%d\n",lldv_force_422,lldv_hdr10,lldv_peak_nits,lldv_meta,lldv_src_max_lum,lldv_src_min_lum,lldv_src_cll,lldv_src_fall,lldv_limit_nits,lldv_ll_seen,lldv_sent,lldv_sdr_sent,READ_ONCE(lldv_drm_on));
  seq_printf(m,"cur_el_flag=%u new_el_flag=%u el_half=%u enable_fel=%u amdv_mask=%x dv_flags=%x session=%d\n",
             READ_ONCE(*(u8 *)fw_el_flags),READ_ONCE(*(u8 *)EL_FLAGS_ADDR),READ_ONCE(*(u8 *)(EL_FLAGS_ADDR+1)),
             READ_ONCE(*(u8 *)FEL_ENABLE_ADDR),READ_ONCE(*(u32 *)AMDV_MASK_ADDR),
@@ -715,18 +716,42 @@ static void __nocfi lldv_signal_hdr10(void)
  info.max_content=cll;info.max_frame_average=fall;
  lldv_vend_fn(NULL,NULL);
  lldv_drm_fn(&info);
+ WRITE_ONCE(lldv_drm_on,true);
  lldv_sent++;
 }
 
+/*
+ * The DV core leaving LLDV for SDR (follow-source policy: the home screen after a Dolby Vision
+ * play) only sends the Dolby VSIF with signal_sdr set. Stock LLDV never had a DRM infoframe, so
+ * nothing clears ours and the display stays in HDR10 over SDR video. Send the BT.709 one, which
+ * takes the stock HDR -> SDR path of hdmitx_set_drm_pkt ("send hdr.sdr pkt").
+ */
+static void __nocfi lldv_signal_sdr(void)
+{
+ struct master_display_info_s info={
+  .present_flag=1,
+  .features=(1U<<29)|(5U<<26)|(1U<<24)|(1U<<16)|(1U<<8)|1U,
+ };
+ lldv_drm_fn(&info);
+ WRITE_ONCE(lldv_drm_on,false);
+ lldv_sdr_sent++;
+}
+
+/* hdmitx_set_vsif_pkt(type, tunnel_mode, vsif_data, signal_sdr) */
 static int lldv_entry(struct kretprobe_instance *ri,struct pt_regs *r)
 {
- *(u32 *)ri->data=(u32)r->regs[0];
+ u32 *d=(u32 *)ri->data;
+ d[0]=(u32)r->regs[0];d[1]=(u32)r->regs[3];
  return 0;
 }
 
 static int lldv_ret(struct kretprobe_instance *ri,struct pt_regs *r)
 {
- if(*(u32 *)ri->data!=EOTF_T_LL_MODE)return 0;
+ u32 *d=(u32 *)ri->data;
+ if(d[0]!=EOTF_T_LL_MODE){
+  if(d[1]&&READ_ONCE(lldv_drm_on))lldv_signal_sdr();
+  return 0;
+ }
  lldv_ll_seen++;
  if(READ_ONCE(lldv_hdr10))lldv_signal_hdr10();
  return 0;
@@ -753,7 +778,7 @@ static int lldv_init(void)
  if(!lldv_drm_fn||!lldv_vend_fn){pr_err("dvfel: HDMI packet functions not found\n");return -ENODEV;}
  lldv_probe.kp.symbol_name="hdmitx_set_vsif_pkt" HDMITX21_SUFFIX;
  lldv_probe.entry_handler=lldv_entry;lldv_probe.handler=lldv_ret;
- lldv_probe.data_size=sizeof(u32);lldv_probe.maxactive=8;
+ lldv_probe.data_size=2*sizeof(u32);lldv_probe.maxactive=8;
  ret=register_kretprobe(&lldv_probe);
  if(ret){pr_err("dvfel: LLDV probe failed %d\n",ret);return ret;}
  lldv_probe_active=true;

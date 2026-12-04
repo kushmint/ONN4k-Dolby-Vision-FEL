@@ -9,8 +9,8 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.12.01.2** (FEL in players that switch the refresh rate after the video starts, such as Syncler, with LLDV; smooth 24 Hz FEL on Dolby Vision TVs and LLDV):
-[download `onn-dvfel-magisk-2026.12.01.2.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.01.2/onn-dvfel-magisk-2026.12.01.2.zip)
+**Latest release: 2026.12.04.1** (LLDV now works like Android's *match content*: the home screen and SDR stay SDR, HDR10 stays HDR10, only Dolby Vision is sent as LLDV):
+[download `onn-dvfel-magisk-2026.12.04.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.04.1/onn-dvfel-magisk-2026.12.04.1.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
 · FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
@@ -64,7 +64,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.12.01.2.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.01.2/onn-dvfel-magisk-2026.12.01.2.zip)**
+**[onn-dvfel-magisk-2026.12.04.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.04.1/onn-dvfel-magisk-2026.12.04.1.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -103,17 +103,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.01.2/onn-dvfel-magisk-2026.12.01.2.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.04.1/onn-dvfel-magisk-2026.12.04.1.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.12.01.2.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.04.1.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.01.2.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.04.1.zip'"
 adb reboot
 ```
 
@@ -199,12 +199,19 @@ case; see [Known issues](#known-issues).)
 
 ### About LLDV
 
-- With LLDV on, the whole box (home screen included) is sent as HDR10, so FEL composes from the
-  very first frame of a video. The menus look the same as in SDR (menu white is about 260–270 nits)
-  but your TV switches to its HDR picture mode, so its HDR picture settings apply.
+- **Match content** (default): like Android's *match content* setting. The home screen and SDR video
+  are sent as SDR, HDR10 video as HDR10, and only Dolby Vision video (FEL, MEL, profile 8) goes out as
+  LLDV. The HDMI link stays at 4:2:2 12-bit the whole time, so starting a Dolby Vision video needs no
+  resolution or refresh change: the TV only switches between SDR and HDR, as with any HDR video.
+- With *Match content* unticked, the whole box (home screen included) is sent as HDR10 through
+  LLDV. The menus look about the same as in SDR (menu white is about 260–270 nits) but your TV
+  stays in its HDR picture mode, so its HDR picture settings apply to everything.
+- LLDV keeps the HDMI link at 4:2:2 12-bit, whatever colour format is chosen in Android's display
+  settings.
 - The box tone-maps the movie to the **LLDV brightness target**. Pick the value closest to what
   your TV can really reach: 320, 372, 499, 578, 775 or 1037 nits.
-- Switching LLDV on or off changes the HDMI format, so the screen blanks twice for a few seconds.
+- Switching LLDV on or off (output mode, or at boot) changes the HDMI format, so the screen blanks
+  twice for a few seconds.
 - LLDV is only offered when your TV (and AVR, if any) reports 4:2:2 12-bit and HDR10 support.
   4:2:2 12-bit is the only low-latency format the box's driver allows.
 
@@ -217,11 +224,11 @@ and applies it within a second or two. Open it from the apps row: **Dolby Vision
 
 ![Settings app on a Dolby Vision TV: Automatic selected, status shows Display DV yes, HDMI 2160p60hz 444 8bit, DV Engine BYPASS](docs/app-displayled-idle.png)
 
-**On an HDR10 TV without Dolby Vision** (Automatic → LLDV at 578 nits: the whole box runs as HDR10 4:2:2 12-bit):
+**On an HDR10 TV without Dolby Vision** (Automatic → LLDV at 578 nits with *Match content*: the home screen is SDR over a 4:2:2 12-bit link, Dolby Vision videos go out as LLDV):
 
-![Settings app on an HDR10 TV: Automatic selected, LLDV at 578 nits, status shows Current Mode LLDV, HDMI 2160p60hz 422 12bit, Signal HDR10, DV Engine IPT_TUNNEL](docs/app-lldv.png)
+![Settings app on an HDR10 TV: Automatic selected, LLDV at 578 nits, Match content ticked, status shows Current Mode LLDV, HDMI 2160p60hz 422 12bit, Signal SDR, DV Engine BYPASS (home screen idle)](docs/app-lldv.png)
 
-**Advanced: HDR10 metadata for LLDV** opened (choices A, B and C below the checkbox):
+**Advanced: HDR10 metadata for LLDV** opened (choices A, B and C below the checkbox; the left column scrolls):
 
 ![Settings app with the Advanced HDR10 metadata options shown](docs/app-advanced.png)
 
@@ -239,6 +246,7 @@ below is from an older version and shows the old wording (screenshots can't capt
 |---|---|
 | **Output mode** | See [Output modes](#output-modes-which-one-is-for-you). |
 | **LLDV brightness target** | Peak brightness the box tone-maps to in LLDV (320–1037 nits). Only used by Automatic (when it picks LLDV) and LLDV. |
+| **Match content** | On (default): only Dolby Vision video goes out as LLDV; the home screen and SDR stay SDR, HDR10 stays HDR10. Off: everything goes out as HDR10 through LLDV. Only used with LLDV (no effect on display-led). |
 | **Show a badge when Dolby Vision playback starts** | A short on-screen message when a Dolby Vision video starts: its profile (FEL / MEL for profile 7) and the output in use. |
 | **Advanced: HDR10 metadata for LLDV** | What the HDR10 signal tells the TV in LLDV. **A** (default): your brightness target. **B**: the movie's own mastering values. **C**: the movie's values, capped at your target. B and C need a player that passes the movie's values; until then they report the target. |
 | **Apply** | Saves and applies. It turns dark yellow when selected; "Applied." appears when the module confirms. |
@@ -292,7 +300,7 @@ su -c sh /data/adb/modules/onn_dvfel/dvfelctl apply
 ```
 
 Settings (`/data/adb/onn_dvfel/settings.conf`): `MODE=auto|displayled|lldv|off`,
-`NITS=320|372|499|578|775|1037`, `META=A|B|C`, `BADGE=0|1`.
+`NITS=320|372|499|578|775|1037`, `META=A|B|C`, `BADGE=0|1`, `WHEN=content|always` (match content on / off).
 Log: `/data/adb/onn_dvfel/log.txt`. Driver counters: `/sys/kernel/debug/dvfel/stats`
 (`composer 0` = FEL composing, `bl paired` = frames with their enhancement layer).
 
@@ -345,6 +353,18 @@ doesn't match, the module refuses to load instead of guessing.
   buffers. A seek costs about 3–4 frames.
 
 ## Changelog
+
+### 2026.12.04.1
+- **Match content for LLDV (new default).** The box no longer sends everything as HDR10: the home
+  screen and SDR video go out as SDR, HDR10 video as HDR10, and Dolby Vision video (FEL, MEL,
+  profile 8) as LLDV, like Android's *match content* setting. No extra HDMI mode change when a video
+  starts. The settings app has a *Match content* checkbox to go back to always-on LLDV. Existing
+  installs are switched to match content once on the first boot of this version.
+- The display now returns to SDR after a Dolby Vision video (the kernel module sends the SDR
+  infoframe; before, the TV could stay in HDR mode over the home screen).
+- Tested on both boxes: on the HDR10 TV (LLDV) Kodi FEL, VLC FEL and Syncler compose FEL at 24 and
+  60 Hz, MEL goes out as LLDV, HDR10 as HDR10, SDR after every stop, also with Android's colour format
+  set to 4:2:0 10-bit; on the Dolby Vision TV (display-led) Kodi and Syncler FEL as before. No kernel faults.
 
 ### 2026.12.01.2
 - The engine is now back on within about half a second of such a refresh switch (was up to several seconds):
