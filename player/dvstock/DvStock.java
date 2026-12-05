@@ -3,7 +3,7 @@ import java.lang.reflect.Method;
 /**
  * Reads or sets the stock Dolby Vision on/off setting through the vendor's own systemcontrol API
  * (com.droidlogic.app.SystemControlManager, the same calls the stock settings make).
- * Run as root: CLASSPATH=dvstock.dex:/vendor/framework/droidlogic.software.core.jar app_process / DvStock get|on
+ * Run as root: CLASSPATH=dvstock.dex:/vendor/framework/droidlogic.software.core.jar app_process / DvStock get|on|off
  */
 public class DvStock {
     public static void main(String[] a) throws Exception {
@@ -13,12 +13,13 @@ public class DvStock {
         Method tv = c.getMethod("isTvSupportDolbyVision");
         Method type = c.getMethod("getDolbyVisionType");
         String cmd = a.length > 0 ? a[0] : "get";
-        if (cmd.equals("on")) {
+        if (cmd.equals("on") || cmd.equals("off")) {
+            int v = cmd.equals("on") ? 1 : 0;
             Method set = c.getMethod("setDolbyVisionEnable", int.class);
-            set.invoke(sc, 1);
-            System.out.println("setDolbyVisionEnable(1) done");
+            set.invoke(sc, v);
+            System.out.println("setDolbyVisionEnable(" + v + ") done");
         } else if (!cmd.equals("get")) {
-            System.out.println("usage: DvStock get|on");
+            System.out.println("usage: DvStock get|on|off");
             System.exit(2);
         }
         System.out.println("dv_enable=" + env.invoke(sc, "ubootenv.var.dv_enable", "unset"));

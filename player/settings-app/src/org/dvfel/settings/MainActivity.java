@@ -52,9 +52,12 @@ public class MainActivity extends Activity {
     TextView nitsValue, statusView, messageView;
     CheckBox badgeBox, advancedBox, matchBox;
     LinearLayout advanced;
-    Button applyButton, reportButton;
+    Button applyButton, reportButton, stockButton;
+    TextView stockWarning;
+    LinearLayout stockRow;
     boolean loaded;
-    long pendingReq, pendingReport, reportAsked;
+    long pendingReq, pendingAction, actionAsked;
+    String pendingActionName;
 
     final Runnable poll = new Runnable() {
         public void run() {
@@ -142,13 +145,33 @@ public class MainActivity extends Activity {
         reportButton.setText("Save bug report");
         reportButton.setTextSize(11.2f);
         styleApply(reportButton);
-        reportButton.setOnClickListener(v -> askReport());
+        reportButton.setOnClickListener(v -> sendAction("report", "Collecting the bug report..."));
         LinearLayout reportRow = new LinearLayout(this);
         reportRow.setOrientation(LinearLayout.HORIZONTAL);
         reportRow.setWeightSum(1f);
         reportRow.setPadding(0, dp(6), 0, 0);
         reportRow.addView(reportButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f));
         right.addView(reportRow);
+        // Shown only while the box's own Dolby Vision setting is off on a Dolby Vision display.
+        stockRow = column();
+        stockWarning = text("Android's own Dolby Vision setting is OFF, so this Dolby Vision TV gets no Dolby Vision "
+            + "(also not from this module). It stays off even if the module is removed.", 11, false);
+        stockWarning.setTextColor(Color.rgb(255, 200, 80));
+        stockWarning.setPadding(0, dp(6), 0, 0);
+        stockRow.addView(stockWarning);
+        stockButton = new Button(this);
+        stockButton.setText("Turn stock Dolby Vision on");
+        stockButton.setTextSize(11.2f);
+        styleApply(stockButton);
+        stockButton.setOnClickListener(v -> sendAction("stockdv_on", "Turning stock Dolby Vision on..."));
+        LinearLayout stockButtonRow = new LinearLayout(this);
+        stockButtonRow.setOrientation(LinearLayout.HORIZONTAL);
+        stockButtonRow.setWeightSum(1f);
+        stockButtonRow.setPadding(0, dp(4), 0, 0);
+        stockButtonRow.addView(stockButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f));
+        stockRow.addView(stockButtonRow);
+        stockRow.setVisibility(View.GONE);
+        right.addView(stockRow);
         messageView = text("Waiting for the module...", 13, false);
         messageView.setTextColor(Color.rgb(255, 200, 80));
         right.addView(messageView);
@@ -217,30 +240,42 @@ public class MainActivity extends Activity {
         }
     }
 
-    // The module's monitor builds the report (it needs root) and puts it in our files folder as
-    // report.txt; we save it in Download, where file managers and USB/network shares see it.
-    void askReport() {
-        pendingReport = System.currentTimeMillis();
-        reportAsked = now();
+    // Buttons that need root: the module's monitor runs a fixed action named in action.req and answers
+    // in status.txt (action=<our number>, action_result=...). For "report" it puts the report in our
+    // files folder as report.txt and we save it in Download, where file managers and shares see it.
+    void sendAction(String name, String waiting) {
+        if (pendingAction != 0) return;
+        pendingAction = System.currentTimeMillis();
+        pendingActionName = name;
+        actionAsked = now();
         try {
-            File tmp = new File(getFilesDir(), "report.tmp");
+            File tmp = new File(getFilesDir(), "action.tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
-                out.write(("REQ=" + pendingReport + "\n").getBytes(StandardCharsets.UTF_8));
+                out.write(("ACTION=" + name + "\nREQ=" + pendingAction + "\n").getBytes(StandardCharsets.UTF_8));
             }
-            if (!tmp.renameTo(new File(getFilesDir(), "report.req"))) throw new Exception("rename failed");
+            if (!tmp.renameTo(new File(getFilesDir(), "action.req"))) throw new Exception("rename failed");
             reportButton.setEnabled(false);
-            messageView.setText("Collecting the bug report...");
+            stockButton.setEnabled(false);
+            messageView.setText(waiting);
         } catch (Exception e) {
-            pendingReport = 0;
-            messageView.setText("Could not ask for a report: " + e.getMessage());
+            pendingAction = 0;
+            messageView.setText("Could not ask the module: " + e.getMessage());
         }
+    }
+
+    void actionDone(String result) {
+        String name = pendingActionName;
+        pendingAction = 0;
+        reportButton.setEnabled(true);
+        stockButton.setEnabled(true);
+        if ("report".equals(name)) saveReport();
+        else if ("1".equals(result) || "dv_enable=1".equals(result)) messageView.setText("Stock Dolby Vision is on again.");
+        else messageView.setText("Stock Dolby Vision: " + result);
     }
 
     static long now() { return android.os.SystemClock.elapsedRealtime(); }
 
     void saveReport() {
-        pendingReport = 0;
-        reportButton.setEnabled(true);
         String name = "dvfel-report-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt";
         try {
             byte[] data = Files.readAllBytes(new File(getFilesDir(), "report.txt").toPath());
@@ -289,12 +324,13 @@ public class MainActivity extends Activity {
             applyButton.setEnabled(true);
             messageView.setText("Applied.");
         }
-        if (pendingReport != 0) {
-            if (String.valueOf(pendingReport).equals(s.get("report"))) saveReport();
-            else if (now() - reportAsked > 30000) {
-                pendingReport = 0;
+        if (pendingAction != 0) {
+            if (String.valueOf(pendingAction).equals(s.get("action"))) actionDone(s.get("action_result"));
+            else if (now() - actionAsked > 30000) {
+                pendingAction = 0;
                 reportButton.setEnabled(true);
-                messageView.setText("No report from the module (it waits while a Dolby Vision FEL video plays).");
+                stockButton.setEnabled(true);
+                messageView.setText("No answer from the module (it waits while a Dolby Vision FEL video plays).");
             }
         }
         showStatus(s);
@@ -310,19 +346,28 @@ public class MainActivity extends Activity {
         {"hdmi", "HDMI", "current mode and colour format"},
         {"hdr", "Signal", "HDR format the TV receives"},
         {"dv", "DV Engine", "status of DV engine"},
+        {"stock_dv", "Stock DV", "Android's own Dolby Vision setting"},
         {"firmware", "Firmware", "box firmware build"},
     };
     final Map<String, TextView> statusValues = new HashMap<>();
 
     void showStatus(Map<String, String> s) {
         set("module", "1".equals(s.get("loaded")) ? "loaded " + s.get("version") : "NOT LOADED");
-        set("now", nowLabel(s.get("active")));
+        String now = nowLabel(s.get("active"));
+        // Display-led needs the box's own Dolby Vision setting: with it off the TV gets no Dolby Vision.
+        if ("displayled".equals(s.get("active")) && "0".equals(s.get("stock_dv")))
+            now = "No Dolby Vision (stock DV is off)";
+        set("now", now);
         set("fel", yes(s.get("fel")));
         set("display_dv", yes(s.get("display_dv")));
         set("display_lldv", yes(s.get("display_lldv")));
         set("hdmi", s.get("output") + ", " + s.get("link"));
         set("hdr", s.get("hdr"));
         set("dv", s.get("dv"));
+        String sdv = s.get("stock_dv");
+        set("stock_dv", "0".equals(sdv) ? "off" : "1".equals(sdv) || "unset".equals(sdv) ? "on" : sdv);
+        boolean stockOff = "0".equals(sdv) || "mixed".equals(sdv);
+        stockRow.setVisibility(stockOff && "1".equals(s.get("display_dv")) ? View.VISIBLE : View.GONE);
         set("firmware", s.get("firmware"));
         statusView.setText("1".equals(s.get("asleep")) ? "Display asleep" : "");
     }

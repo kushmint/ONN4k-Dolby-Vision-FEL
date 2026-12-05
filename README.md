@@ -9,8 +9,8 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.12.05.1** (older Dolby Vision TVs recognised, display-led Dolby Vision kept on after waking, *Save bug report* in the app, a fix for missing stock Dolby Vision options):
-[download `onn-dvfel-magisk-2026.12.05.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.1/onn-dvfel-magisk-2026.12.05.1.zip)
+**Latest release: 2026.12.05.2** (the app shows when Android's own Dolby Vision setting is off on a Dolby Vision TV and turns it back on; 2026.12.05.1: older Dolby Vision TVs recognised, display-led Dolby Vision kept on after waking, *Save bug report*):
+[download `onn-dvfel-magisk-2026.12.05.2.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.2/onn-dvfel-magisk-2026.12.05.2.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
 · FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
@@ -65,7 +65,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.12.05.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.1/onn-dvfel-magisk-2026.12.05.1.zip)**
+**[onn-dvfel-magisk-2026.12.05.2.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.2/onn-dvfel-magisk-2026.12.05.2.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -104,17 +104,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.1/onn-dvfel-magisk-2026.12.05.1.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.2/onn-dvfel-magisk-2026.12.05.2.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.12.05.1.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.05.2.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.05.1.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.05.2.zip'"
 adb reboot
 ```
 
@@ -391,7 +391,11 @@ doesn't match, the module refuses to load instead of guessing.
 The box's own *Dolby Vision* setting is not kept by Android but in the bootloader environment
 (`dv_enable`), written by the vendor's display service. Once that service decides "no Dolby Vision"
 (for example while the TV or AVR was off or reported no Dolby Vision), it saves `dv_enable=0` and
-from then on keeps Dolby Vision off and hides its options, with or without this module. Check it:
+from then on keeps Dolby Vision off and hides its options, with or without this module. On a Dolby
+Vision TV that also means no Dolby Vision from this module (display-led needs it on).
+
+The settings app shows it in the status (**Stock DV**). When it is off on a Dolby Vision TV, the app
+shows a warning and a **Turn stock Dolby Vision on** button. Or from the command line:
 
 ```sh
 su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv      # dv_enable=0 here = stock Dolby Vision is off
@@ -402,6 +406,13 @@ su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv on   # turn it back on (wi
 Do it with the module installed (the tool is part of it), then remove the module if you want to.
 
 ## Changelog
+
+### 2026.12.05.2
+- Settings app 2026.12.05.2: new status row **Stock DV** (the box's own Dolby Vision setting) and,
+  when it is off on a Dolby Vision TV, a warning with a **Turn stock Dolby Vision on** button. Nothing
+  changes unless you press it. *Current Mode* then reads "No Dolby Vision (stock DV is off)".
+- `dvfelctl stockdv off` (the counterpart of `on`, same as the stock switch).
+- Kernel module unchanged (2026.12.04.1).
 
 ### 2026.12.05.1
 - **Dolby Vision TVs are now recognised by any Dolby Vision block length.** Older TVs (2016–2017,

@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Control script for the onn 4K Pro Dolby Vision FEL module. Runs as root.
-# Usage: dvfelctl get | set KEY=VALUE... | apply | status | report [full] | stockdv [on] | monitor
+# Usage: dvfelctl get | set KEY=VALUE... | apply | status | report [full] | stockdv [on|off] | monitor
 #
 # The chosen output is "desired"; LLDV stays on while it is the output.
 # WHEN=always: the DV engine follows the sink (policy 0): everything, home screen too, goes out
@@ -154,6 +154,14 @@ status() {
   echo "hdr=$(cat $H/hdmi_hdr_status)"
   echo "dv=$(tail -1 /sys/class/amdolby_vision/dv_mode | sed 's/current dv_mode = //')"
   echo "fel=$(in_session && echo 1 || echo 0)"
+  echo "stock_dv=$(stock_dv_env)"
+}
+
+# The box's stock Dolby Vision on/off as saved in the bootloader env (read only; ~0.1 s). The env has
+# two copies: 1 or 0 when they agree, "mixed" when not, "unset" (= on, the stock default) when absent.
+stock_dv_env() {
+  v=$(strings -n 3 /dev/block/by-name/env 2>/dev/null | grep '^dv_enable=' | sort -u)
+  case "$v" in '') echo unset;; dv_enable=1) echo 1;; dv_enable=0) echo 0;; *) echo mixed;; esac
 }
 
 # For bug reports: the live state plus the stock Dolby Vision state that outlives the module.
@@ -177,7 +185,7 @@ report() {
 # settings no longer offer it (dv_enable=0 saved by the stock display policy). Only run by the user:
 # systemcontrol saves the setting in the bootloader env, like the stock switch.
 stockdv() {
-  case "${1:-get}" in get|on) ;; *) echo "usage: dvfelctl stockdv [on]"; return 2;; esac
+  case "${1:-get}" in get|on|off) ;; *) echo "usage: dvfelctl stockdv [on|off]"; return 2;; esac
   CLASSPATH=$MODDIR/dvstock.dex:/vendor/framework/droidlogic.software.core.jar app_process / DvStock "${1:-get}"
 }
 
@@ -229,7 +237,7 @@ app_request() {
 
 app_status() {
   [ -d $APPDIR ] || return 0
-  { status; echo "req=${1:-$(cat $DATA/last_req 2>/dev/null)}"; echo "report=$(cat $DATA/last_report 2>/dev/null)"; } > $DATA/status.new
+  { status; echo "req=${1:-$(cat $DATA/last_req 2>/dev/null)}"; echo "action=$(cat $DATA/last_action 2>/dev/null)"; echo "action_result=$(cat $DATA/last_action_result 2>/dev/null)"; } > $DATA/status.new
   [ "$2" = force ] || ! cmp -s $DATA/status.new $DATA/status.app || return 0
   cp $DATA/status.new $DATA/status.app
   app_put $DATA/status.new status.txt
@@ -254,15 +262,31 @@ fullreport() {
   echo; echo "full log:"; cat $DATA/log.txt.old $DATA/log.txt 2>/dev/null | tail -3000
 }
 
-# "Save bug report" in the app: it writes report.req (REQ=<number>); the report goes back to the app
-# as report.txt and the app saves it in Download.
-app_report() {
-  req=$(grep -m1 '^REQ=[0-9]*$' $APPDIR/report.req | cut -d= -f2)
+# Buttons in the app: it writes action.req (ACTION=<name>, REQ=<number>); the result goes back in
+# status.txt (action=<number>, action_result=<text>). Only these fixed actions exist:
+#   report       the full bug report goes back as report.txt; the app saves it in Download.
+#   stockdv_on   turns the box's stock Dolby Vision setting back on (the call the stock switch makes;
+#                systemcontrol saves it in the bootloader env). The app offers it only while the setting
+#                is off and the display reports Dolby Vision; it runs only when the user presses it.
+app_action() {
+  req=$(grep -m1 '^REQ=[0-9]*$' $APPDIR/action.req | cut -d= -f2)
+  action=$(grep -m1 '^ACTION=[a-z_]*$' $APPDIR/action.req | cut -d= -f2)
   [ -n "$req" ] || return 0
-  fullreport > $DATA/report.txt 2>&1
-  app_put $DATA/report.txt report.txt
-  echo "$req" > $DATA/last_report
-  log "app: bug report saved"
+  case "$action" in
+    report)
+      fullreport > $DATA/report.txt 2>&1
+      app_put $DATA/report.txt report.txt
+      res=ok; log "app: bug report saved";;
+    stockdv_on)
+      if asleep; then res="display asleep"
+      else
+        stockdv on >> $DATA/log.txt 2>&1
+        res="dv_enable=$(stock_dv_env)"; log "app: stock Dolby Vision on requested, now $res"
+      fi;;
+    *) res="unknown action"; log "app: rejected action";;
+  esac
+  echo "$res" > $DATA/last_action_result
+  echo "$req" > $DATA/last_action
   app_status "" force
 }
 
@@ -342,8 +366,8 @@ monitor() {
       app_request; : > $mark; load; last_state=
     fi
     # (busybox: -nt is false while the mark does not exist yet)
-    if [ -f $APPDIR/report.req ] && { [ ! -e $DATA/report_mark ] || [ $APPDIR/report.req -nt $DATA/report_mark ]; }; then
-      : > $DATA/report_mark; app_report
+    if [ -f $APPDIR/action.req ] && { [ ! -e $DATA/action_mark ] || [ $APPDIR/action.req -nt $DATA/action_mark ]; }; then
+      : > $DATA/action_mark; app_action
     fi
     if [ $fel = 1 ] && [ $was_fel = 0 ]; then
       engine_watch &
@@ -370,5 +394,5 @@ case "$1" in
   report) if [ "$2" = full ]; then fullreport; else report; fi;;
   stockdv) shift; stockdv "$@";;
   monitor) monitor;;
-  *) echo "usage: dvfelctl get | set KEY=VALUE... | apply | status | report [full] | stockdv [on] | monitor"; exit 2;;
+  *) echo "usage: dvfelctl get | set KEY=VALUE... | apply | status | report [full] | stockdv [on|off] | monitor"; exit 2;;
 esac
