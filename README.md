@@ -9,8 +9,8 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.12.04.1** (LLDV now works like Android's *match content*: the home screen and SDR stay SDR, HDR10 stays HDR10, only Dolby Vision is sent as LLDV):
-[download `onn-dvfel-magisk-2026.12.04.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.04.1/onn-dvfel-magisk-2026.12.04.1.zip)
+**Latest release: 2026.12.05.1** (older Dolby Vision TVs recognised, display-led Dolby Vision kept on after waking, *Save bug report* in the app, a fix for missing stock Dolby Vision options):
+[download `onn-dvfel-magisk-2026.12.05.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.1/onn-dvfel-magisk-2026.12.05.1.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
 · FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
@@ -42,6 +42,7 @@ enhancement layer appear.*
 - [Command line](#command-line)
 - [How it works](#how-it-works)
 - [Known issues](#known-issues)
+- [Stock Dolby Vision options missing](#stock-dolby-vision-options-missing-also-after-removing-the-module)
 - [Building from source](#building-from-source)
 - [Credits and license](#credits-and-license)
 
@@ -64,7 +65,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.12.04.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.04.1/onn-dvfel-magisk-2026.12.04.1.zip)**
+**[onn-dvfel-magisk-2026.12.05.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.1/onn-dvfel-magisk-2026.12.05.1.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -103,17 +104,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.04.1/onn-dvfel-magisk-2026.12.04.1.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.1/onn-dvfel-magisk-2026.12.05.1.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.12.04.1.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.05.1.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.04.1.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.05.1.zip'"
 adb reboot
 ```
 
@@ -228,6 +229,9 @@ and applies it within a second or two. Open it from the apps row: **Dolby Vision
 
 ![Settings app on an HDR10 TV: Automatic selected, LLDV at 578 nits, Match content ticked, status shows Current Mode LLDV, HDMI 2160p60hz 422 12bit, Signal SDR, DV Engine BYPASS (home screen idle)](docs/app-lldv.png)
 
+**Save bug report** (under Apply) saves everything needed for a bug report in the Download folder;
+see [Getting a report and the log for a bug report](#getting-a-report-and-the-log-for-a-bug-report).
+
 **Advanced: HDR10 metadata for LLDV** opened (choices A, B and C below the checkbox; the left column scrolls):
 
 ![Settings app with the Advanced HDR10 metadata options shown](docs/app-advanced.png)
@@ -299,6 +303,36 @@ su -c sh /data/adb/modules/onn_dvfel/dvfelctl set MODE=lldv NITS=578
 su -c sh /data/adb/modules/onn_dvfel/dvfelctl apply
 ```
 
+If something is wrong, `dvfelctl report` prints everything needed for a bug report (state, the
+box's stock Dolby Vision setting, the display's EDID, the last log lines).
+
+### Getting a report and the log for a bug report
+
+Easiest: open the **Dolby Vision FEL** app and press **Save bug report**. It saves one file,
+`Download/dvfel-report-<date>-<time>.txt`, with the report, the driver counters, the module's kernel
+messages and the whole log. Copy it off with a file manager (or `adb pull /sdcard/Download/dvfel-report-…txt`).
+It is collected by the module's background service, so it waits while a Dolby Vision FEL video plays.
+
+From a computer with adb connected to the box (`adb connect <box IP>`, with *USB debugging* /
+network debugging on and root granted to the shell in Magisk):
+
+```sh
+adb shell "su -c 'sh /data/adb/modules/onn_dvfel/dvfelctl report'" > dvfel-report.txt
+adb shell "su -c 'cat /data/adb/onn_dvfel/log.txt'" > dvfel-log.txt
+```
+
+Or on the box itself (in a terminal app with root), save them to the Download folder and copy them off
+with a file manager:
+
+```sh
+su -c 'sh /data/adb/modules/onn_dvfel/dvfelctl report > /sdcard/Download/dvfel-report.txt'
+su -c 'cp /data/adb/onn_dvfel/log.txt /sdcard/Download/dvfel-log.txt'
+```
+
+Attach both files to the issue. Do it right after the problem happens (the report holds the last 40 log
+lines, the log file keeps earlier boots too, up to about 200 KB). The report contains your TV's EDID, which includes its
+model name and may include its serial number.
+
 Settings (`/data/adb/onn_dvfel/settings.conf`): `MODE=auto|displayled|lldv|off`,
 `NITS=320|372|499|578|775|1037`, `META=A|B|C`, `BADGE=0|1`, `WHEN=content|always` (match content on / off).
 Log: `/data/adb/onn_dvfel/log.txt`. Driver counters: `/sys/kernel/debug/dvfel/stats`
@@ -352,7 +386,38 @@ doesn't match, the module refuses to load instead of guessing.
 - **The first seconds of a video streamed over the network** can drop a few frames while the player
   buffers. A seek costs about 3–4 frames.
 
+## Stock Dolby Vision options missing (also after removing the module)
+
+The box's own *Dolby Vision* setting is not kept by Android but in the bootloader environment
+(`dv_enable`), written by the vendor's display service. Once that service decides "no Dolby Vision"
+(for example while the TV or AVR was off or reported no Dolby Vision), it saves `dv_enable=0` and
+from then on keeps Dolby Vision off and hides its options, with or without this module. Check it:
+
+```sh
+su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv      # dv_enable=0 here = stock Dolby Vision is off
+su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv on   # turn it back on (with the TV on)
+```
+
+`stockdv on` makes the same call as the stock Dolby Vision switch; the box saves the setting itself.
+Do it with the module installed (the tool is part of it), then remove the module if you want to.
+
 ## Changelog
+
+### 2026.12.05.1
+- **Dolby Vision TVs are now recognised by any Dolby Vision block length.** Older TVs (2016–2017,
+  Dolby Vision block version 0) were taken for HDR10 TVs, so *Auto* sent them LLDV (HDR10) instead
+  of Dolby Vision.
+- **Display-led Dolby Vision no longer switched off after waking.** If the box had booted while the
+  TV or AVR was off, the module switched the Dolby Vision engine off on every wake or settings change,
+  so videos played without Dolby Vision until a refresh-rate switch. On a Dolby Vision TV the box's
+  own display service now always owns the engine.
+- LLDV: the low-latency settings are put back within a quarter of a second after any refresh switch
+  (the box's stock display policy can reset them on Dolby Vision TVs set to LLDV).
+- New commands `dvfelctl report` (state for bug reports; `report full` adds the driver counters,
+  the module's kernel messages and the whole log) and `dvfelctl stockdv [on]` (see
+  *Stock Dolby Vision options missing*).
+- Settings app 2026.12.05: **Save bug report** button (saves the full report in Download).
+- Kernel module unchanged (2026.12.04.1).
 
 ### 2026.12.04.1
 - **Match content for LLDV (new default).** The box no longer sends everything as HDR10: the home
@@ -423,6 +488,7 @@ The prebuilt zip is what most people want. To build it yourself you need:
 ```sh
 bash kernel/tools/final_build.sh       # dist/dvfel.ko (exact symbol versions, verified)
 bash player/build_settings_app.sh      # player/build/DvfelSettings.apk
+bash player/build_dvstock.sh           # player/build/dvstock.dex (dvfelctl stockdv)
 bash magisk/build_module.sh            # dist/onn-dvfel-magisk-<version>.zip
 ```
 

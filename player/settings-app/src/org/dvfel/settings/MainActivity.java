@@ -1,6 +1,10 @@
 package org.dvfel.settings;
 
 import android.app.Activity;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -19,8 +23,12 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -44,9 +52,9 @@ public class MainActivity extends Activity {
     TextView nitsValue, statusView, messageView;
     CheckBox badgeBox, advancedBox, matchBox;
     LinearLayout advanced;
-    Button applyButton;
+    Button applyButton, reportButton;
     boolean loaded;
-    long pendingReq;
+    long pendingReq, pendingReport, reportAsked;
 
     final Runnable poll = new Runnable() {
         public void run() {
@@ -130,6 +138,17 @@ public class MainActivity extends Activity {
         applyRow.setWeightSum(1f);
         applyRow.addView(applyButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f));
         right.addView(applyRow);
+        reportButton = new Button(this);
+        reportButton.setText("Save bug report");
+        reportButton.setTextSize(11.2f);
+        styleApply(reportButton);
+        reportButton.setOnClickListener(v -> askReport());
+        LinearLayout reportRow = new LinearLayout(this);
+        reportRow.setOrientation(LinearLayout.HORIZONTAL);
+        reportRow.setWeightSum(1f);
+        reportRow.setPadding(0, dp(6), 0, 0);
+        reportRow.addView(reportButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f));
+        right.addView(reportRow);
         messageView = text("Waiting for the module...", 13, false);
         messageView.setTextColor(Color.rgb(255, 200, 80));
         right.addView(messageView);
@@ -198,6 +217,47 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The module's monitor builds the report (it needs root) and puts it in our files folder as
+    // report.txt; we save it in Download, where file managers and USB/network shares see it.
+    void askReport() {
+        pendingReport = System.currentTimeMillis();
+        reportAsked = now();
+        try {
+            File tmp = new File(getFilesDir(), "report.tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(("REQ=" + pendingReport + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+            if (!tmp.renameTo(new File(getFilesDir(), "report.req"))) throw new Exception("rename failed");
+            reportButton.setEnabled(false);
+            messageView.setText("Collecting the bug report...");
+        } catch (Exception e) {
+            pendingReport = 0;
+            messageView.setText("Could not ask for a report: " + e.getMessage());
+        }
+    }
+
+    static long now() { return android.os.SystemClock.elapsedRealtime(); }
+
+    void saveReport() {
+        pendingReport = 0;
+        reportButton.setEnabled(true);
+        String name = "dvfel-report-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt";
+        try {
+            byte[] data = Files.readAllBytes(new File(getFilesDir(), "report.txt").toPath());
+            if (Build.VERSION.SDK_INT < 29) throw new Exception("needs Android 10 or newer");
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) throw new Exception("Download folder not available");
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(data); }
+            messageView.setText("Bug report saved: Download/" + name);
+        } catch (Exception e) {
+            messageView.setText("Could not save the report: " + e.getMessage());
+        }
+    }
+
     void readStatus() {
         File f = new File(getFilesDir(), "status.txt");
         if (!f.exists()) {
@@ -228,6 +288,14 @@ public class MainActivity extends Activity {
             pendingReq = 0;
             applyButton.setEnabled(true);
             messageView.setText("Applied.");
+        }
+        if (pendingReport != 0) {
+            if (String.valueOf(pendingReport).equals(s.get("report"))) saveReport();
+            else if (now() - reportAsked > 30000) {
+                pendingReport = 0;
+                reportButton.setEnabled(true);
+                messageView.setText("No report from the module (it waits while a Dolby Vision FEL video plays).");
+            }
         }
         showStatus(s);
     }

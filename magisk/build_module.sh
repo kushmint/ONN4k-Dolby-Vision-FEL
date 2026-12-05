@@ -7,6 +7,7 @@ cp "$R/dist/dvfel.ko" "$M/dvfel.ko"
 sed 's#^SAVED=/data/local/tmp/lldv.saved#SAVED=/data/adb/onn_dvfel/lldv.saved#' "$R/tests/lldv_setup_device.sh" > "$M/lldv_setup.sh"
 grep -q '^SAVED=/data/adb/onn_dvfel/lldv.saved' "$M/lldv_setup.sh"
 cp "$R/player/build/DvfelSettings.apk" "$M/system/app/DvfelSettings/DvfelSettings.apk"
+cp "$R/player/build/dvstock.dex" "$M/dvstock.dex"
 for f in service.sh dvfelctl lldv_setup.sh customize.sh; do sh -n "$M/$f"; done
 OUT=$R/dist/onn-dvfel-magisk-$(grep ^version= "$M/module.prop" | cut -d= -f2).zip
 rm -f "$OUT"

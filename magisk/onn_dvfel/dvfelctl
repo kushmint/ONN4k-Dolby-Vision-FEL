@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Control script for the onn 4K Pro Dolby Vision FEL module. Runs as root.
-# Usage: dvfelctl get | set KEY=VALUE... | apply | status | monitor
+# Usage: dvfelctl get | set KEY=VALUE... | apply | status | report [full] | stockdv [on] | monitor
 #
 # The chosen output is "desired"; LLDV stays on while it is the output.
 # WHEN=always: the DV engine follows the sink (policy 0): everything, home screen too, goes out
@@ -30,7 +30,32 @@ log() { echo "$(date '+%m-%d %H:%M:%S') $*"; }
 asleep() { [ "$(cat /sys/class/display/mode)" = dummy_l ]; }
 loaded() { [ -e $M/lldv_hdr10 ]; }
 # The real EDID: a Dolby Vision VSVDB is extended tag 1 with the Dolby OUI 00-D0-46.
-display_dv() { tr -d ' \r\n' < $H/rawedid | grep -qiE 'e[0-9a-f]0146d000'; }
+# Walks the CTA-861 data blocks of every extension block, so a VSVDB of any length counts:
+# V0 (25 bytes, header f9, 2016-2017 TVs) was missed by the old 'e?0146d000' match, and auto then
+# put a Dolby Vision TV on LLDV.
+edid_has_dv() {
+  tr -d ' \r\n' | awk '
+    function h(s,  i,v,c) { v = 0; s = tolower(s)
+      for (i = 1; i <= length(s); i++) { c = index("0123456789abcdef", substr(s, i, 1)) - 1; v = v * 16 + c }
+      return v }
+    function b(n) { return h(substr(e, n * 2 + 1, 2)) }
+    { e = $0 }
+    END {
+      nb = int(length(e) / 256)
+      for (k = 1; k < nb; k++) {
+        o = k * 128
+        if (b(o) != 2) continue
+        d = b(o + 2); p = o + 4
+        while (d >= 4 && p < o + d && p < o + 127) {
+          t = int(b(p) / 32); l = b(p) % 32
+          if (t == 7 && l >= 4 && b(p + 1) == 1 && b(p + 2) == 70 && b(p + 3) == 208 && b(p + 4) == 0) exit 0
+          p += l + 1
+        }
+      }
+      exit 1
+    }'
+}
+display_dv() { edid_has_dv < $H/rawedid; }
 display_lldv_ok() { grep -qx 422,12bit $H/dc_cap && grep -q 'SMPTE ST 2084: 1' $H/hdr_cap; }
 lldv_active() { [ "$(cat $M/lldv_force_422 2>/dev/null)" = Y ] && [ "$(cat $P/force_vsvdb)" != 0 ]; }
 in_session() { [ "$(grep -c '^fixes session 1' /sys/kernel/debug/dvfel/stats 2>/dev/null)" = 1 ]; }
@@ -94,7 +119,10 @@ session_on() {
 session_off() {
   echo restoring > $DATA/active
   lldv_active && sh $LS restore >/dev/null
-  if [ "$(cat $DATA/enable_boot 2>/dev/null)" = Y ]; then echo Y > $P/dolby_vision_enable
+  # On a Dolby Vision display the stock display policy owns the engine: never switch it off there.
+  # (enable_boot is N when the box booted with the TV off or its HDMI asleep; engine_off then
+  # killed display-led Dolby Vision after every wake.)
+  if display_dv || [ "$(cat $DATA/enable_boot 2>/dev/null)" = Y ]; then echo Y > $P/dolby_vision_enable
   else sh $LS engine_off 1; fi
   echo idle > $DATA/active
   log "session off: link=$(link)"
@@ -126,6 +154,31 @@ status() {
   echo "hdr=$(cat $H/hdmi_hdr_status)"
   echo "dv=$(tail -1 /sys/class/amdolby_vision/dv_mode | sed 's/current dv_mode = //')"
   echo "fel=$(in_session && echo 1 || echo 0)"
+}
+
+# For bug reports: the live state plus the stock Dolby Vision state that outlives the module.
+# The stock settings keep "Dolby Vision on/off" in the bootloader env (dv_enable): when the stock
+# display policy once decided "no Dolby Vision", it saves dv_enable=0 and then keeps choosing
+# no DV, with or without this module (Settings shows no Dolby Vision options then).
+report() {
+  status
+  echo "env: $(strings -n 3 /dev/block/by-name/env 2>/dev/null | grep -E '^(dv_enable|dolby_status|user_prefer_dv_type|hdr_priority|hdr_policy|colorattribute|user_colorattribute|outputmode|hdmimode|is.bestmode)=' | sort -u | tr '\n' ' ')"
+  echo "engine: en=$(cat $P/dolby_vision_enable) pol=$(cat $P/dolby_vision_policy) mode=$(cat $P/dolby_vision_mode) ll=$(cat $P/dolby_vision_ll_policy) llout=$(cat $P/dv_ll_output_mode) force_vsvdb=$(cat $P/force_vsvdb) enable_boot=$(cat $DATA/enable_boot 2>/dev/null)"
+  echo "sink: $(cat $H/dv_cap 2>/dev/null | tr '\n' ' ')"
+  echo "dc_cap: $(cat $H/dc_cap 2>/dev/null | tr '\n' ' ')"
+  echo "rawedid: $(tr -d ' \r\n' < $H/rawedid)"
+  echo "stock: $(stockdv 2>/dev/null | tr "\\n" " ")"
+  echo "android: hdr_conversion_mode=$(settings get global hdr_conversion_mode) user_disabled_hdr_formats=$(settings get global user_disabled_hdr_formats) hdr_preference=$(getprop persist.vendor.sys.hdr_preference)"
+  echo "log:"; tail -40 $DATA/log.txt 2>/dev/null
+}
+
+# The stock Dolby Vision setting, through the vendor's own API (the call the stock Dolby Vision
+# switch makes). "stockdv" only reads it; "stockdv on" turns stock Dolby Vision back on for a box whose
+# settings no longer offer it (dv_enable=0 saved by the stock display policy). Only run by the user:
+# systemcontrol saves the setting in the bootloader env, like the stock switch.
+stockdv() {
+  case "${1:-get}" in get|on) ;; *) echo "usage: dvfelctl stockdv [on]"; return 2;; esac
+  CLASSPATH=$MODDIR/dvstock.dex:/vendor/framework/droidlogic.software.core.jar app_process / DvStock "${1:-get}"
 }
 
 # Values are checked against fixed lists, so nothing from the app is ever executed.
@@ -176,14 +229,41 @@ app_request() {
 
 app_status() {
   [ -d $APPDIR ] || return 0
-  { status; echo "req=${1:-$(cat $DATA/last_req 2>/dev/null)}"; } > $DATA/status.new
+  { status; echo "req=${1:-$(cat $DATA/last_req 2>/dev/null)}"; echo "report=$(cat $DATA/last_report 2>/dev/null)"; } > $DATA/status.new
   [ "$2" = force ] || ! cmp -s $DATA/status.new $DATA/status.app || return 0
   cp $DATA/status.new $DATA/status.app
-  cp $DATA/status.new $APPDIR/status.tmp
-  chown "$(stat -c %u:%g $APPDIR)" $APPDIR/status.tmp
-  chcon "$(ls -Zd $APPDIR | awk '{print $1}')" $APPDIR/status.tmp 2>/dev/null
-  chmod 600 $APPDIR/status.tmp
-  mv $APPDIR/status.tmp $APPDIR/status.txt
+  app_put $DATA/status.new status.txt
+}
+
+# Copies $1 into the app's files folder as $2, owned and labelled like the folder.
+app_put() {
+  cp "$1" $APPDIR/$2.tmp
+  chown "$(stat -c %u:%g $APPDIR)" $APPDIR/$2.tmp
+  chcon "$(ls -Zd $APPDIR | awk '{print $1}')" $APPDIR/$2.tmp 2>/dev/null
+  chmod 600 $APPDIR/$2.tmp
+  mv $APPDIR/$2.tmp $APPDIR/$2
+}
+
+# Everything for a bug report in one file: the report, the driver counters, the module's kernel
+# messages and the whole log.
+fullreport() {
+  echo "dvfelctl report, $(date '+%Y-%m-%d %H:%M:%S'), module $(grep -m1 '^version=' $MODDIR/module.prop | cut -d= -f2)"
+  report
+  echo; echo "stats:"; cat /sys/kernel/debug/dvfel/stats 2>/dev/null
+  echo; echo "dmesg (dvfel):"; dmesg 2>/dev/null | grep -iE 'dvfel|lldv' | tail -150
+  echo; echo "full log:"; cat $DATA/log.txt.old $DATA/log.txt 2>/dev/null | tail -3000
+}
+
+# "Save bug report" in the app: it writes report.req (REQ=<number>); the report goes back to the app
+# as report.txt and the app saves it in Download.
+app_report() {
+  req=$(grep -m1 '^REQ=[0-9]*$' $APPDIR/report.req | cut -d= -f2)
+  [ -n "$req" ] || return 0
+  fullreport > $DATA/report.txt 2>&1
+  app_put $DATA/report.txt report.txt
+  echo "$req" > $DATA/last_report
+  log "app: bug report saved"
+  app_status "" force
 }
 
 # The loop must stay almost free: a forked process every second delayed SurfaceFlinger enough to
@@ -207,13 +287,20 @@ engine_check() {
   [ "$v" = Y ] || { echo Y > $P/dolby_vision_enable; read -r up _ < /proc/uptime; log "monitor: engine back on (uptime $up)"; }
   IFS= read -r v < $P/dolby_vision_policy
   [ "$v" = "$LPOL" ] || { echo $LPOL > $P/dolby_vision_policy; read -r up _ < /proc/uptime; log "monitor: policy back to $LPOL (uptime $up)"; }
+  # When the box's stock Dolby Vision setting is on (env dv_enable=1: a Dolby Vision TV on LLDV), the
+  # stock display policy re-picks a DV type at every mode change and can set the LL policy to 0: the core
+  # then sends standard DV (IPT tunnel) under our HDR10 signalling (wrong picture). Keep it low latency.
+  IFS= read -r v < $P/dolby_vision_ll_policy
+  [ "$v" = 1 ] || { echo 1 > $P/dolby_vision_ll_policy; read -r up _ < /proc/uptime; log "monitor: LL policy back to 1 (uptime $up)"; }
+  IFS= read -r v < $P/dv_ll_output_mode
+  [ "$v" = 2 ] || { echo 2 > $P/dv_ll_output_mode; read -r up _ < /proc/uptime; log "monitor: LL output back to 2 (uptime $up)"; }
 }
 engine_watch() {
   i=0
   while [ $i -lt $FAST_TICKS ]; do sleep $FAST_POLL; engine_check; i=$((i + 1)); done
 }
 monitor() {
-  was_asleep=0; was_fel=0; last_state=; tick=0
+  was_asleep=0; was_fel=0; last_state=; tick=0; last_mode=
   mark=$DATA/req_mark
   DVS=/sys/kernel/debug/dvfel/dvstream
   dvs_last=; IFS=' ' read -r dvs_last _ < $DVS 2>/dev/null
@@ -223,6 +310,13 @@ monitor() {
     [ -e $M/lldv_hdr10 ] || continue
     IFS= read -r mode < /sys/class/display/mode
     if [ "$mode" = dummy_l ]; then was_asleep=1; continue; fi
+    # A refresh switch (any player, FEL or not) is where the stock policy undoes the LLDV settings:
+    # check fast for a while after it.
+    if [ -n "$last_mode" ] && [ "$mode" != "$last_mode" ] && [ $was_asleep = 0 ]; then
+      IFS= read -r act < $DATA/active 2>/dev/null
+      [ "$act" = lldv ] && engine_watch &
+    fi
+    last_mode=$mode
     if [ $was_asleep = 1 ]; then was_asleep=0; sleep 4; load; apply; last_state=; fi
     # settings changed from the command line (dvfelctl set): engine_check must use the new policy
     cw=; while IFS= read -r kv; do case "$kv" in WHEN=*) cw=${kv#WHEN=};; esac; done < $CONF
@@ -247,6 +341,10 @@ monitor() {
     if [ -f $APPDIR/request.conf ] && [ $APPDIR/request.conf -nt $mark ]; then
       app_request; : > $mark; load; last_state=
     fi
+    # (busybox: -nt is false while the mark does not exist yet)
+    if [ -f $APPDIR/report.req ] && { [ ! -e $DATA/report_mark ] || [ $APPDIR/report.req -nt $DATA/report_mark ]; }; then
+      : > $DATA/report_mark; app_report
+    fi
     if [ $fel = 1 ] && [ $was_fel = 0 ]; then
       engine_watch &
       load; session_on
@@ -269,6 +367,8 @@ case "$1" in
   set) shift; set_keys "$@";;
   apply) apply;;
   status) status;;
+  report) if [ "$2" = full ]; then fullreport; else report; fi;;
+  stockdv) shift; stockdv "$@";;
   monitor) monitor;;
-  *) echo "usage: dvfelctl get | set KEY=VALUE... | apply | status | monitor"; exit 2;;
+  *) echo "usage: dvfelctl get | set KEY=VALUE... | apply | status | report [full] | stockdv [on] | monitor"; exit 2;;
 esac
