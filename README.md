@@ -9,8 +9,8 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.12.05.2** (the app shows when Android's own Dolby Vision setting is off on a Dolby Vision TV and turns it back on; 2026.12.05.1: older Dolby Vision TVs recognised, display-led Dolby Vision kept on after waking, *Save bug report*):
-[download `onn-dvfel-magisk-2026.12.05.2.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.2/onn-dvfel-magisk-2026.12.05.2.zip)
+**Latest release: 2026.12.07.1** (settings app: on a Dolby Vision TV *Automatic* no longer looks like LLDV, and *Current Mode* says display-led Dolby Vision is ready; 2026.12.05.2: *Stock DV* check and fix; 2026.12.05.1: older Dolby Vision TVs recognised, *Save bug report*):
+[download `onn-dvfel-magisk-2026.12.07.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.1/onn-dvfel-magisk-2026.12.07.1.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
 · FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
@@ -65,7 +65,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.12.05.2.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.2/onn-dvfel-magisk-2026.12.05.2.zip)**
+**[onn-dvfel-magisk-2026.12.07.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.1/onn-dvfel-magisk-2026.12.07.1.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -104,17 +104,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.05.2/onn-dvfel-magisk-2026.12.05.2.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.1/onn-dvfel-magisk-2026.12.07.1.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.12.05.2.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.07.1.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.05.2.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.07.1.zip'"
 adb reboot
 ```
 
@@ -223,7 +223,7 @@ and applies it within a second or two. Open it from the apps row: **Dolby Vision
 
 **On a Dolby Vision TV** (Automatic → display-led; the box idles in bypass until a FEL video plays):
 
-![Settings app on a Dolby Vision TV: Automatic selected, status shows Display DV yes, HDMI 2160p60hz 444 8bit, DV Engine BYPASS](docs/app-displayled-idle.png)
+![Settings app on a Dolby Vision TV: Automatic selected, LLDV options greyed out, status shows Current Mode Display-led DV ready for DV video, Display DV yes, HDMI 2160p60hz 444 8bit, DV Engine BYPASS](docs/app-displayled-idle.png)
 
 **On an HDR10 TV without Dolby Vision** (Automatic → LLDV at 578 nits with *Match content*: the home screen is SDR over a 4:2:2 12-bit link, Dolby Vision videos go out as LLDV):
 
@@ -260,7 +260,7 @@ below is from an older version and shows the old wording (screenshots can't capt
 | Row | Meaning |
 |---|---|
 | **Module** | dvfel kernel module version running on the box (`NOT LOADED` means it failed; see the log). |
-| **Current Mode** | What the box is outputting right now: *Standard (no Dolby Vision)*, *LLDV (Dolby Vision as HDR10)*, *Display-led Dolby Vision* or *HDR10 only (FEL off)*. |
+| **Current Mode** | What the box is outputting right now: *Standard (no Dolby Vision)*, *LLDV (Dolby Vision as HDR10)*, *Display-led Dolby Vision* (while Dolby Vision plays), *Display-led DV, ready for DV video* (Dolby Vision TV, nothing playing) or *HDR10 only (FEL off)*. |
 | **FEL playing** | *yes* while a FEL video is being composed. |
 | **Display DV** | Your TV reports Dolby Vision support. |
 | **LLDV Supported** | Your TV/AVR accepts what LLDV needs (4:2:2 12-bit + HDR10). This is a capability, not the current signal. |
@@ -406,6 +406,15 @@ su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv on   # turn it back on (wi
 Do it with the module installed (the tool is part of it), then remove the module if you want to.
 
 ## Changelog
+
+### 2026.12.07.1
+- Settings app 2026.12.07: with *Automatic* selected, the LLDV brightness target and *Match content*
+  are greyed out when Automatic picks display-led Dolby Vision (a Dolby Vision TV). Before, they stayed
+  enabled, which made it look like LLDV was in use.
+- *Current Mode* on a Dolby Vision TV reads "Display-led DV, ready for DV video" while nothing plays
+  (was "Standard (no Dolby Vision)"; the TV switches to Dolby Vision itself when a Dolby Vision video starts).
+  The stock-DV-off warning now shows in that idle state too.
+- Kernel module and `dvfelctl` unchanged.
 
 ### 2026.12.05.2
 - Settings app 2026.12.05.2: new status row **Stock DV** (the box's own Dolby Vision setting) and,

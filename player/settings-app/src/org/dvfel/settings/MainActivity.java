@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
 
     final Handler ui = new Handler(Looper.getMainLooper());
     RadioGroup modeGroup, metaGroup;
+    boolean autoLldv = true;
     SeekBar nitsBar;
     TextView nitsValue, statusView, messageView;
     CheckBox badgeBox, advancedBox, matchBox;
@@ -308,6 +309,9 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return;
         }
+        // Automatic uses LLDV only when the TV has no Dolby Vision but can take LLDV (as dvfelctl's auto).
+        boolean al = !"1".equals(s.get("display_dv")) && "1".equals(s.get("display_lldv"));
+        if (al != autoLldv) { autoLldv = al; updateEnabled(); }
         if (!loaded) {
             loaded = true;
             modeGroup.check(1 + indexOf(MODES, s.get("MODE")));
@@ -355,7 +359,13 @@ public class MainActivity extends Activity {
         set("module", "1".equals(s.get("loaded")) ? "loaded " + s.get("version") : "NOT LOADED");
         String now = nowLabel(s.get("active"));
         // Display-led needs the box's own Dolby Vision setting: with it off the TV gets no Dolby Vision.
-        if ("displayled".equals(s.get("active")) && "0".equals(s.get("stock_dv")))
+        // Display-led is idle until Dolby Vision video plays (the TV then switches itself).
+        if ("idle".equals(s.get("active")) && "displayled".equals(s.get("desired")))
+            now = "Display-led DV, ready for DV video";
+        else if ("idle".equals(s.get("active")) && "off".equals(s.get("desired")))
+            now = nowLabel("off");
+        boolean dl = "displayled".equals(s.get("active")) || "displayled".equals(s.get("desired"));
+        if (dl && "0".equals(s.get("stock_dv")))
             now = "No Dolby Vision (stock DV is off)";
         set("now", now);
         set("fel", yes(s.get("fel")));
@@ -411,7 +421,7 @@ public class MainActivity extends Activity {
 
     void updateEnabled() {
         int mode = modeGroup.getCheckedRadioButtonId() - 1;
-        boolean lldv = mode == 0 || mode == 2;
+        boolean lldv = (mode == 0 && autoLldv) || mode == 2;
         nitsBar.setEnabled(lldv);
         nitsValue.setAlpha(lldv ? 1f : 0.4f);
         matchBox.setEnabled(lldv);
