@@ -9,8 +9,8 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.12.07.1** (settings app: on a Dolby Vision TV *Automatic* no longer looks like LLDV, and *Current Mode* says display-led Dolby Vision is ready; 2026.12.05.2: *Stock DV* check and fix; 2026.12.05.1: older Dolby Vision TVs recognised, *Save bug report*):
-[download `onn-dvfel-magisk-2026.12.07.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.1/onn-dvfel-magisk-2026.12.07.1.zip)
+**Latest release: 2026.12.07.2** (fix: on a new install the settings app's *Apply* was never carried out; 2026.12.07.1: display-led shown correctly under *Automatic*; 2026.12.05.2: *Stock DV* check and fix; 2026.12.05.1: older Dolby Vision TVs recognised, *Save bug report*):
+[download `onn-dvfel-magisk-2026.12.07.2.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.2/onn-dvfel-magisk-2026.12.07.2.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
 · FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
@@ -26,7 +26,11 @@ reboot, and the box is stock again.
 
 *Same moment of the "DV FEL All Layers Test" clip, captured from the box's video output.
 Top: stock (base layer only). Bottom: with this module, the shapes that exist only in the
-enhancement layer appear.*
+enhancement layer appear. This clip is only a visual check that the enhancement layer is composed:
+its two layers use different picture ordering and GOP structures, which breaks Dolby's profile 7
+layer alignment, so it is not a valid FEL sample for players (see signde's
+[known limitations](https://github.com/signde/firetv-passthrough#known-limitations)). Player results
+below use real UHD Blu-ray FEL movies.*
 
 ---
 
@@ -65,7 +69,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.12.07.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.1/onn-dvfel-magisk-2026.12.07.1.zip)**
+**[onn-dvfel-magisk-2026.12.07.2.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.2/onn-dvfel-magisk-2026.12.07.2.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -104,17 +108,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.1/onn-dvfel-magisk-2026.12.07.1.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.2/onn-dvfel-magisk-2026.12.07.2.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.12.07.1.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.07.2.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.07.1.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.07.2.zip'"
 adb reboot
 ```
 
@@ -180,10 +184,10 @@ playback (seeks excluded).
 |---|---|---|---|
 | Canada (15016191) → AVR → HDR10 TV without Dolby Vision | LLDV (4:2:2 12-bit, HDR10) | VLC FEL, 60 Hz | Every frame with its enhancement layer, 0 lost |
 | | | Kodi FEL, switches to 24 Hz | Every frame with its enhancement layer, ~0.15 lost per second |
-| | | Test player, All Layers Test | Enhancement-layer detail present in every capture |
+| | | Test player, All Layers Test (visual check only, not a valid FEL sample) | Enhancement-layer detail present in every capture |
 | US (15640252) → Dolby Vision TV | Display-led Dolby Vision | VLC FEL, 60 Hz | 702 frames paired, all with their enhancement layer, 0 lost |
 | | | Kodi FEL, switches to 24 Hz | 693 frames paired, all with their enhancement layer, 0.3 lost per second |
-| | | Test player, All Layers Test | Enhancement-layer detail present in every capture |
+| | | Test player, All Layers Test (visual check only, not a valid FEL sample) | Enhancement-layer detail present in every capture |
 
 Also checked: stopping a FEL video leaves the next video clean, the menus look the same after
 switching LLDV off, and no kernel faults in any run. (Killing a player mid-video is a different
@@ -406,6 +410,14 @@ su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv on   # turn it back on (wi
 Do it with the module installed (the tool is part of it), then remove the module if you want to.
 
 ## Changelog
+
+### 2026.12.07.2
+- **Fix: on a new install the settings app's *Apply* did nothing** (since 2026.11.26.10). The app stayed
+  on "Applying..." and every change (mode, brightness, Match content, badge) was dropped; reopening the
+  app showed the old settings. Boxes updated from an older release were usually not affected.
+  Workaround without updating: `su -c touch /data/adb/onn_dvfel/req_mark`.
+- The app now says so when the module has not answered within 30 seconds (it waits while a FEL video plays).
+- README: the "DV FEL All Layers Test" clip is a visual check only, not a valid FEL sample.
 
 ### 2026.12.07.1
 - Settings app 2026.12.07: with *Automatic* selected, the LLDV brightness target and *Match content*

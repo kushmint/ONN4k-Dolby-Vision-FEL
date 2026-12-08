@@ -362,7 +362,9 @@ monitor() {
     # (engine_check above also runs during a FEL play: a player that switches the refresh rate
     # after its session started, Syncler, turns the engine off mid-play.)
     if [ $fel = 1 ] && [ $was_fel = 1 ]; then continue; fi
-    if [ -f $APPDIR/request.conf ] && [ $APPDIR/request.conf -nt $mark ]; then
+    # (busybox, the shell at boot: -nt is false while the mark does not exist yet, so on a fresh
+    # install no Apply from the app was ever read)
+    if [ -f $APPDIR/request.conf ] && { [ ! -e $mark ] || [ $APPDIR/request.conf -nt $mark ]; }; then
       app_request; : > $mark; load; last_state=
     fi
     # (busybox: -nt is false while the mark does not exist yet)

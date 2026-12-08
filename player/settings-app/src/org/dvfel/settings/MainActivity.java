@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
     TextView stockWarning;
     LinearLayout stockRow;
     boolean loaded;
-    long pendingReq, pendingAction, actionAsked;
+    long pendingReq, reqAsked, pendingAction, actionAsked;
     String pendingActionName;
 
     final Runnable poll = new Runnable() {
@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
         int mode = Math.max(0, modeGroup.getCheckedRadioButtonId() - 1);
         int meta = Math.max(0, metaGroup.getCheckedRadioButtonId() - 101);
         pendingReq = System.currentTimeMillis();
+        reqAsked = now();
         String req = "MODE=" + MODES[mode] + "\nNITS=" + NITS[nitsBar.getProgress()] + "\nMETA=" + META[meta]
             + "\nBADGE=" + (badgeBox.isChecked() ? 1 : 0)
             + "\nWHEN=" + (matchBox.isChecked() ? "content" : "always") + "\nREQ=" + pendingReq + "\n";
@@ -327,6 +328,10 @@ public class MainActivity extends Activity {
             pendingReq = 0;
             applyButton.setEnabled(true);
             messageView.setText("Applied.");
+        } else if (pendingReq != 0 && now() - reqAsked > 30000) {
+            pendingReq = 0;
+            applyButton.setEnabled(true);
+            messageView.setText("No answer from the module yet (it waits while a Dolby Vision FEL video plays). The change applies once it answers.");
         }
         if (pendingAction != 0) {
             if (String.valueOf(pendingAction).equals(s.get("action"))) actionDone(s.get("action_result"));
