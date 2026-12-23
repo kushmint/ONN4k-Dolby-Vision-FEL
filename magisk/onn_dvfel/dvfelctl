@@ -94,6 +94,21 @@ set_nits() {
   echo "$NITS" > $M/lldv_peak_nits
 }
 
+# The output a Dolby Vision play gets (displayled | lldv | off), for players: they cannot read our files.
+# Not set = older module, or not known yet (booted with the display asleep).
+# With "off" no new FEL session may start: players check that they can open /dev/dvfel and play their
+# normal path when they cannot. (Switching the engine off under a running FEL video is a green screen.)
+publish() {
+  setprop debug.dvfel.output "$1"
+  if [ "$1" = off ]; then chmod 600 /dev/dvfel; else chmod 666 /dev/dvfel; fi
+}
+
+# Engine off, but never under a FEL session: its video would turn into green noise. session_off does it later.
+engine_off_idle() {
+  if in_session; then log "FEL session open: Dolby Vision engine left as it is"
+  else sh $LS engine_off 1; fi
+}
+
 # Playback output for the desired mode.
 session_on() {
   load
@@ -104,10 +119,10 @@ session_on() {
         [ "$(cat $M/lldv_peak_nits)" = "$NITS" ] || set_nits
       elif ! EARLY=1 sh $LS "$NITS"; then
         log "session: LLDV setup failed, playing the HDR10 base layer"; D=off
-        sh $LS engine_off 1
+        engine_off_idle
       fi
       [ "$D" = lldv ] && { set_meta; echo $LPOL > $P/dolby_vision_policy; };;
-    off) sh $LS engine_off 1;;
+    off) engine_off_idle;;
   esac
   echo "$D" > $DATA/active
   log "session on: $D nits=$NITS meta=$META link=$(link)"
@@ -122,7 +137,10 @@ session_off() {
   # On a Dolby Vision display the stock display policy owns the engine: never switch it off there.
   # (enable_boot is N when the box booted with the TV off or its HDMI asleep; engine_off then
   # killed display-led Dolby Vision after every wake.)
-  if display_dv || [ "$(cat $DATA/enable_boot 2>/dev/null)" = Y ]; then echo Y > $P/dolby_vision_enable
+  # "Off" on any other display: always off, also when it was on at boot (the first Dolby Vision video
+  # after choosing Off was still processed, until a refresh switch turned the engine off).
+  if display_dv || { [ "$(cat $DATA/desired 2>/dev/null)" != off ] && [ "$(cat $DATA/enable_boot 2>/dev/null)" = Y ]; }; then
+    echo Y > $P/dolby_vision_enable
   else sh $LS engine_off 1; fi
   echo idle > $DATA/active
   log "session off: link=$(link)"
@@ -134,7 +152,13 @@ apply() {
   if asleep; then log "apply: display asleep, will apply on wake"; return 0; fi
   T=$(target)
   echo "$T" > $DATA/desired
-  if in_session || [ "$T" = lldv ]; then session_on; else session_off; fi
+  publish "$T"
+  if [ "$T" = lldv ]; then session_on
+  elif in_session; then
+    # A session is open (a player in the background can keep one): undo the old output first,
+    # session_on alone never leaves LLDV.
+    session_off; session_on
+  else session_off; fi
   log "apply: mode=$MODE desired=$T nits=$NITS meta=$META when=$WHEN"
 }
 
@@ -146,6 +170,7 @@ status() {
   echo "MODE=$MODE"; echo "NITS=$NITS"; echo "META=$META"; echo "BADGE=$BADGE"; echo "WHEN=$WHEN"
   echo "desired=$(cat $DATA/desired 2>/dev/null)"
   echo "active=$(cat $DATA/active 2>/dev/null)"
+  echo "published=$(getprop debug.dvfel.output)"
   echo "asleep=$(asleep && echo 1 || echo 0)"
   echo "display_dv=$(display_dv && echo 1 || echo 0)"
   echo "display_lldv=$(display_lldv_ok && echo 1 || echo 0)"
@@ -293,7 +318,7 @@ app_action() {
 # The loop must stay almost free: a forked process every second delayed SurfaceFlinger enough to
 # lose a frame about every 10 s in 24 Hz Dolby Vision plays (the DV handler leaves little margin).
 # So the idle path uses only shell builtins (read, case, test) plus one sleep every POLL seconds,
-# and while a FEL session runs it does nothing but wait for the session to end. Anything that
+# and while FEL video plays it only looks for app requests and the end of the play. Anything that
 # forks (status, app_request, apply, badge) runs only when something changed.
 POLL=2
 # Players that switch the refresh rate after their session started (Syncler: 1 s in with a local file,
@@ -324,7 +349,7 @@ engine_watch() {
   while [ $i -lt $FAST_TICKS ]; do sleep $FAST_POLL; engine_check; i=$((i + 1)); done
 }
 monitor() {
-  was_asleep=0; was_fel=0; last_state=; tick=0; last_mode=
+  was_asleep=0; was_fel=0; last_state=; tick=0; last_mode=; last_l=
   mark=$DATA/req_mark
   DVS=/sys/kernel/debug/dvfel/dvstream
   dvs_last=; IFS=' ' read -r dvs_last _ < $DVS 2>/dev/null
@@ -349,6 +374,10 @@ monitor() {
     engine_check
     IFS= read -r l < /sys/kernel/debug/dvfel/stats 2>/dev/null
     case "$l" in "fixes session 1"*) fel=1;; *) fel=0;; esac
+    # The line's counters go up with every frame of a FEL play. Unchanged = the session is only held
+    # open (paused, or a player left with Home: Kodi keeps it), so nothing can lose frames.
+    held=0; [ "$l" = "$last_l" ] && held=1
+    last_l=$l
     # Every new Dolby Vision stream (any player, any profile) gets the badge.
     IFS=' ' read -r dvs_seq dvs_prof dvs_el dvs_sess < $DVS 2>/dev/null
     if [ -n "$dvs_seq" ] && [ "$dvs_seq" != "$dvs_last" ]; then
@@ -361,7 +390,8 @@ monitor() {
     fi
     # (engine_check above also runs during a FEL play: a player that switches the refresh rate
     # after its session started, Syncler, turns the engine off mid-play.)
-    if [ $fel = 1 ] && [ $was_fel = 1 ]; then continue; fi
+    # Requests from the app are read during a FEL session too: someone is in the app, and a player in
+    # the background can hold its session for hours (every request then went unanswered).
     # (busybox, the shell at boot: -nt is false while the mark does not exist yet, so on a fresh
     # install no Apply from the app was ever read)
     if [ -f $APPDIR/request.conf ] && { [ ! -e $mark ] || [ $APPDIR/request.conf -nt $mark ]; }; then
@@ -371,6 +401,8 @@ monitor() {
     if [ -f $APPDIR/action.req ] && { [ ! -e $DATA/action_mark ] || [ $APPDIR/action.req -nt $DATA/action_mark ]; }; then
       : > $DATA/action_mark; app_action
     fi
+    # During a FEL play: nothing more, only wait for its end.
+    if [ $fel = 1 ] && [ $was_fel = 1 ] && [ $held = 0 ]; then continue; fi
     if [ $fel = 1 ] && [ $was_fel = 0 ]; then
       engine_watch &
       load; session_on

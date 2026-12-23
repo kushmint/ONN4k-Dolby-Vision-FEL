@@ -28,7 +28,7 @@
 #include <linux/ioctl.h>
 #include <linux/types.h>
 
-#define DVFEL_SC2_VERSION	"2026.12.04.1"
+#define DVFEL_SC2_VERSION	"2026.12.22.4"
 
 #define DVFEL_SC2_MAX_WAIT_MS	1000	/* bounded completion wait */
 

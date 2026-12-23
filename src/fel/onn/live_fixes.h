@@ -737,6 +737,64 @@ static void __nocfi lldv_signal_sdr(void)
  lldv_sdr_sent++;
 }
 
+/*
+ * The stock driver announces a Dolby Vision video before its first frame (send_hdmi_pkt_ahead: type 5).
+ * When the video layer closes again before the DV core has started (seen at the 24 -> 60 Hz switch on
+ * leaving a player: the layer comes back for 45 ms), nothing takes the announcement back: the TV waits
+ * for Dolby Vision over an SDR picture and stays black. While the core runs it sends its own packets, so
+ * an announcement with nothing after it for ahead_ms is undone by repeating the last idle packet.
+ */
+#define EOTF_T_DV_AHEAD 5
+static bool ahead_fix=true;
+module_param(ahead_fix,bool,0644);
+MODULE_PARM_DESC(ahead_fix,"Take back a Dolby Vision announcement that no video follows (default on)");
+static unsigned int ahead_ms=1500;
+module_param(ahead_ms,uint,0644);
+MODULE_PARM_DESC(ahead_ms,"Time for the video to start after its announcement (ms)");
+static void (*vsif_fn)(u32 type,u32 tunnel,void *data,bool signal_sdr);
+static bool ahead_pending;
+static bool ahead_idle_sdr=true; /* signal_sdr of the last idle packet; SDR until one was seen */
+static unsigned long ahead_seen,ahead_undone;
+
+static void __nocfi ahead_work_fn(struct work_struct *w)
+{
+ bool sdr=READ_ONCE(ahead_idle_sdr); /* the calls below are tracked too */
+
+ if(!READ_ONCE(ahead_fix)||!xchg(&ahead_pending,false))return;
+ ahead_undone++;
+ pr_info("dvfel: Dolby Vision announced to the display but not started, signal set back (sdr %d)\n",sdr);
+ vsif_fn(0,0,NULL,false);
+ if(sdr)vsif_fn(0,0,NULL,true);
+}
+static DECLARE_DELAYED_WORK(ahead_work,ahead_work_fn);
+
+/* TEST: write 1 to send the announcement alone, as the stock driver does when the video never starts. */
+static int __nocfi ahead_test_set(const char *val,const struct kernel_param *kp)
+{
+ static const u8 std_vsif[16]={0,0,0,2}; /* send_hdmi_pkt_ahead, display-led */
+ u8 d[16];
+
+ if(!vsif_fn||val[0]!='1')return -EINVAL;
+ memcpy(d,std_vsif,sizeof(d));
+ vsif_fn(EOTF_T_DV_AHEAD,1,d,false);
+ return 0;
+}
+static const struct kernel_param_ops ahead_test_ops={.set=ahead_test_set};
+module_param_cb(ahead_test,&ahead_test_ops,NULL,0200);
+MODULE_PARM_DESC(ahead_test,"TEST: announce Dolby Vision to the display with no video behind it");
+
+static void ahead_track(u32 type,bool signal_sdr)
+{
+ if(type==EOTF_T_DV_AHEAD){
+  ahead_seen++;
+  WRITE_ONCE(ahead_pending,true);
+  mod_delayed_work(system_wq,&ahead_work,msecs_to_jiffies(clamp_t(unsigned int,READ_ONCE(ahead_ms),200,10000)));
+  return;
+ }
+ WRITE_ONCE(ahead_pending,false);
+ if(!type)WRITE_ONCE(ahead_idle_sdr,signal_sdr);
+}
+
 /* hdmitx_set_vsif_pkt(type, tunnel_mode, vsif_data, signal_sdr) */
 static int lldv_entry(struct kretprobe_instance *ri,struct pt_regs *r)
 {
@@ -748,6 +806,7 @@ static int lldv_entry(struct kretprobe_instance *ri,struct pt_regs *r)
 static int lldv_ret(struct kretprobe_instance *ri,struct pt_regs *r)
 {
  u32 *d=(u32 *)ri->data;
+ ahead_track(d[0],d[1]&1);
  if(d[0]!=EOTF_T_LL_MODE){
   if(d[1]&&READ_ONCE(lldv_drm_on))lldv_signal_sdr();
   return 0;
@@ -776,6 +835,8 @@ static int lldv_init(void)
  lldv_drm_fn=(void *)lookup_name("hdmitx_set_drm_pkt" HDMITX21_SUFFIX);
  lldv_vend_fn=(void *)lookup_name("hdmi_vend_infoframe_rawset");
  if(!lldv_drm_fn||!lldv_vend_fn){pr_err("dvfel: HDMI packet functions not found\n");return -ENODEV;}
+ vsif_fn=(void *)lookup_name("hdmitx_set_vsif_pkt" HDMITX21_SUFFIX);
+ if(!vsif_fn){pr_err("dvfel: HDMI packet functions not found\n");return -ENODEV;}
  lldv_probe.kp.symbol_name="hdmitx_set_vsif_pkt" HDMITX21_SUFFIX;
  lldv_probe.entry_handler=lldv_entry;lldv_probe.handler=lldv_ret;
  lldv_probe.data_size=2*sizeof(u32);lldv_probe.maxactive=8;
@@ -833,6 +894,7 @@ static void fixes_exit(void)
  if(READ_ONCE(restore_pending))restore_drop();
  if(lldv_format_probe_active){unregister_kprobe(&lldv_format_probe);lldv_format_probe_active=false;}
  if(lldv_probe_active){unregister_kretprobe(&lldv_probe);lldv_probe_active=false;}
+ cancel_delayed_work_sync(&ahead_work);
  if(bl_detach_probe_active){unregister_kretprobe(&bl_detach_probe);bl_detach_probe_active=false;}
  if(residual_probe_active){unregister_kprobe(&residual_probe);residual_probe_active=false;}
  if(stock_dovi_owner){module_put(stock_dovi_owner);stock_dovi_owner=NULL;}

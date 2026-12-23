@@ -9,11 +9,11 @@ Dolby Vision tone-mapped picture too.
 Everything runs in memory. Nothing on the box's partitions is changed: uninstall the module and
 reboot, and the box is stock again.
 
-**Latest release: 2026.12.07.2** (fix: on a new install the settings app's *Apply* was never carried out; 2026.12.07.1: display-led shown correctly under *Automatic*; 2026.12.05.2: *Stock DV* check and fix; 2026.12.05.1: older Dolby Vision TVs recognised, *Save bug report*):
-[download `onn-dvfel-magisk-2026.12.07.2.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.2/onn-dvfel-magisk-2026.12.07.2.zip)
+**Latest release: 2026.12.23.1** (fixes: green flashes in FEL at 60 Hz, black screen after leaving a player, green picture with output *Off*; 2026.12.07.2: on a new install the settings app's *Apply* was never carried out; 2026.12.07.1: display-led shown correctly under *Automatic*; 2026.12.05.2: *Stock DV* check and fix; 2026.12.05.1: older Dolby Vision TVs recognised, *Save bug report*):
+[download `onn-dvfel-magisk-2026.12.23.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.23.1/onn-dvfel-magisk-2026.12.23.1.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
-· FEL players: [ONN4k-FEL-Players v2026.11.26](https://github.com/kushmint/ONN4k-FEL-Players/releases/tag/v2026.11.26)
+· FEL players: [ONN4k-FEL-Players](https://github.com/kushmint/ONN4k-FEL-Players/releases/latest)
 (use these together: smooth 24 Hz needs module 2026.11.26.10 or later **and** players v2026.11.26 or later)
 
 > **Smooth FEL playback.** FEL movies now play at 24 Hz with every frame shown once, with its
@@ -69,7 +69,7 @@ Check your firmware build: **Settings → System → About → Android TV OS bui
 
 ### 1. Download the zip
 
-**[onn-dvfel-magisk-2026.12.07.2.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.2/onn-dvfel-magisk-2026.12.07.2.zip)**
+**[onn-dvfel-magisk-2026.12.23.1.zip](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.23.1/onn-dvfel-magisk-2026.12.23.1.zip)**
 (newer versions: [Releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)).
 
 It's a standard Magisk module zip (about 85 KB). Don't unzip it; Magisk installs it as is. Inside:
@@ -108,17 +108,17 @@ On the computer ([platform-tools](https://developer.android.com/tools/releases/p
 
 ```sh
 # download the zip (or use the link above in a browser)
-curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.07.2/onn-dvfel-magisk-2026.12.07.2.zip
+curl -LO https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.23.1/onn-dvfel-magisk-2026.12.23.1.zip
 
 adb connect <box-ip>:5555        # on the TV: tick "Always allow from this computer", then Allow
-adb push onn-dvfel-magisk-2026.12.07.2.zip /sdcard/Download/
+adb push onn-dvfel-magisk-2026.12.23.1.zip /sdcard/Download/
 ```
 
 Then either install it from the **Magisk** app (**Modules → Install from storage → Downloads**), or
 straight from the command line:
 
 ```sh
-adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.07.2.zip'"
+adb shell "su -c 'magisk --install-module /sdcard/Download/onn-dvfel-magisk-2026.12.23.1.zip'"
 adb reboot
 ```
 
@@ -200,7 +200,7 @@ case; see [Known issues](#known-issues).)
 | **Automatic** (recommended) | Display-led if the TV reports Dolby Vision, otherwise LLDV if the TV/AVR accepts it, otherwise Off | Always, unless you have a reason not to |
 | **Display-led Dolby Vision** | Real Dolby Vision; the TV does the tone mapping | Dolby Vision TVs |
 | **LLDV sent as HDR10** | Dolby Vision processed on the box, tone-mapped to your brightness target, sent as HDR10 (4:2:2 12-bit) | HDR10 TVs without Dolby Vision. Matches CoreELEC's *"Player Led (DV as HDR10 422 12 Bit)"* |
-| **Off** | Stock output; FEL videos play as their HDR10 base layer | Troubleshooting, or to compare |
+| **Off** | No FEL: players use their normal path. On an HDR10 TV that is the HDR10 base layer; on a Dolby Vision TV the video can still play in Dolby Vision, without the enhancement layer | Troubleshooting, or to compare |
 
 ### About LLDV
 
@@ -381,6 +381,10 @@ doesn't match, the module refuses to load instead of guessing.
 - **Updating needs a reboot.** After a FEL video has played, one frame stays referenced, so the
   module can't be unloaded; the zip update is applied on reboot anyway.
 - **A short green flash can appear when you stop a FEL video.**
+- **Output *Off* with Kodi FEL v2026.12.16 or older:** profile 7 films (FEL and MEL) show no picture when
+  Android still lists Dolby Vision for the display: on a Dolby Vision TV, or on an HDR10 TV when *Off* is
+  chosen after LLDV was in use (a reboot fixes that case). Fixed in Kodi FEL v2026.12.23; until then turn on
+  Kodi's Dolby Vision compatibility mode (not tested) or use *Automatic*.
 - **Killing a FEL player mid-video** (force stop, or Android killing it) can leave the next one to
   three videos green or garbled, even non-Dolby Vision ones; it clears by itself. It also happens
   with the plain HEVC decoder, so it looks like the box's decoder teardown with two decoders in a
@@ -410,6 +414,24 @@ su -c sh /data/adb/modules/onn_dvfel/dvfelctl stockdv on   # turn it back on (wi
 Do it with the module installed (the tool is part of it), then remove the module if you want to.
 
 ## Changelog
+
+### 2026.12.23.1
+- **Fix: green flashes and hitching in FEL videos at 60 Hz** (seen in Syncler and VLC FEL; random per play).
+  The box's decoder reuses its metadata buffers while frames still wait to be shown, so a frame could get
+  the enhancement layer of a later one. The module now keeps a copy for every frame.
+- **Fix: black screen after leaving a player** when the TV switches from 24 Hz back to 60 Hz (seen with
+  Stremio). The box announced Dolby Vision to the TV and never started it; the module now takes that back
+  after 1.5 seconds.
+- **Fix: green picture with the output set to *Off*** a few seconds into a FEL video. With *Off*, players are
+  now told that FEL is not available before the video starts, and the Dolby Vision engine is never switched
+  off under a playing FEL video.
+- **Fix: *Off* on a TV without Dolby Vision** now applies from the first video (it could still be processed as
+  Dolby Vision until the next refresh rate change).
+- The settings app's *Apply* and buttons are answered while a FEL video is open too; a late answer is still shown.
+- For player developers: the output is published as the system property `debug.dvfel.output`
+  (`displayled`, `lldv` or `off`).
+- Please note: with *Off*, Kodi FEL v2026.12.16 or older can show no picture for profile 7 films; see [Known issues](#known-issues).
+- Kernel module 2026.12.22.4.
 
 ### 2026.12.07.2
 - **Fix: on a new install the settings app's *Apply* did nothing** (since 2026.11.26.10). The app stayed

@@ -274,6 +274,8 @@ static bool rpu_crc_of(struct vframe_s *vf, u32 *crc)
 	return false;
 }
 
+#include "sei_keep.h"
+
 static struct el_ent *q_remove(int i)
 {
 	struct el_ent *e = g.q[i];
@@ -1255,6 +1257,9 @@ static int stats_show(struct seq_file *m, void *v)
 		   g.bl_paired, g.bl_no_el, g.bl_no_hint, g.bl_no_crc);
 	seq_printf(m, "hints in %llu pending %d skipped %llu overflow %llu\n",
 		   g.hints_in, g.nh, g.hints_skipped, g.hints_overflow);
+	seq_printf(m, "ahead_fix %d announced %lu undone %lu pending %d\n", ahead_fix, ahead_seen, ahead_undone, ahead_pending);
+	seq_printf(m, "sei_keep %d active %d copied %ld too_big %ld\n", sei_keep, sei_keep_on,
+		   atomic_long_read(&sei_copied), atomic_long_read(&sei_too_big));
 	spin_unlock_irqrestore(&g.lock, flags);
 	return 0;
 }
@@ -1362,6 +1367,7 @@ static int __init dvfel_init(void)
 	debugfs_create_file("dvstream", 0444, dbg_dir, NULL, &dvs_fops);
 	debugfs_create_file("holds", 0444, dbg_dir, NULL, &holds_fops);
 
+	sei_keep_init();
 	pr_info(DRV_NAME ": S7D %s loaded (src_fmt %d)\n", DVFEL_SC2_VERSION, src_fmt_off);
 	return 0;
 
@@ -1382,6 +1388,7 @@ static void __exit dvfel_exit(void)
 	debugfs_remove_recursive(dbg_dir);
 	timing_off();
 	misc_deregister(&dvfel_misc);
+	sei_keep_exit();
 	unregister_kretprobe(&krp_wait);
 	unregister_kprobe(&kp_parse);
 	unregister_kretprobe(&krp_dual);

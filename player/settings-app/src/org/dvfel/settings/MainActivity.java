@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     boolean loaded;
     long pendingReq, reqAsked, pendingAction, actionAsked;
     String pendingActionName;
+    boolean reqLate, actionLate; // no answer after 30 s; a late answer still counts
 
     final Runnable poll = new Runnable() {
         public void run() {
@@ -228,6 +229,7 @@ public class MainActivity extends Activity {
         int meta = Math.max(0, metaGroup.getCheckedRadioButtonId() - 101);
         pendingReq = System.currentTimeMillis();
         reqAsked = now();
+        reqLate = false;
         String req = "MODE=" + MODES[mode] + "\nNITS=" + NITS[nitsBar.getProgress()] + "\nMETA=" + META[meta]
             + "\nBADGE=" + (badgeBox.isChecked() ? 1 : 0)
             + "\nWHEN=" + (matchBox.isChecked() ? "content" : "always") + "\nREQ=" + pendingReq + "\n";
@@ -246,10 +248,11 @@ public class MainActivity extends Activity {
     // in status.txt (action=<our number>, action_result=...). For "report" it puts the report in our
     // files folder as report.txt and we save it in Download, where file managers and shares see it.
     void sendAction(String name, String waiting) {
-        if (pendingAction != 0) return;
+        if (pendingAction != 0 && !actionLate) return;
         pendingAction = System.currentTimeMillis();
         pendingActionName = name;
         actionAsked = now();
+        actionLate = false;
         try {
             File tmp = new File(getFilesDir(), "action.tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
@@ -328,18 +331,18 @@ public class MainActivity extends Activity {
             pendingReq = 0;
             applyButton.setEnabled(true);
             messageView.setText("Applied.");
-        } else if (pendingReq != 0 && now() - reqAsked > 30000) {
-            pendingReq = 0;
+        } else if (pendingReq != 0 && !reqLate && now() - reqAsked > 30000) {
+            reqLate = true;
             applyButton.setEnabled(true);
-            messageView.setText("No answer from the module yet (it waits while a Dolby Vision FEL video plays). The change applies once it answers.");
+            messageView.setText("No answer from the module yet. This shows \"Applied\" once it answers.");
         }
         if (pendingAction != 0) {
             if (String.valueOf(pendingAction).equals(s.get("action"))) actionDone(s.get("action_result"));
-            else if (now() - actionAsked > 30000) {
-                pendingAction = 0;
+            else if (!actionLate && now() - actionAsked > 30000) {
+                actionLate = true;
                 reportButton.setEnabled(true);
                 stockButton.setEnabled(true);
-                messageView.setText("No answer from the module (it waits while a Dolby Vision FEL video plays).");
+                messageView.setText("No answer from the module yet. The result shows here once it answers.");
             }
         }
         showStatus(s);
