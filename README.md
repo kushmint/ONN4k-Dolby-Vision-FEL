@@ -13,8 +13,9 @@ reboot, and the box is stock again.
 [download `onn-dvfel-magisk-2026.12.23.1.zip`](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/download/v2026.12.23.1/onn-dvfel-magisk-2026.12.23.1.zip)
 · [all releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases) · [install guide](#install)
 · [changelog](#changelog)
-· FEL players: [ONN4k-FEL-Players](https://github.com/kushmint/ONN4k-FEL-Players/releases/latest)
-(use these together: smooth 24 Hz needs module 2026.11.26.10 or later **and** players v2026.11.26 or later)
+· FEL players, by [signde](https://github.com/signde): [VLC FEL](https://github.com/signde/vlc-fel-android/releases), [Kodi FEL](https://github.com/signde/xbmc/releases)
+· [onn Updater](https://github.com/kushmint/ONN4k-Module-Updater/releases/latest) installs and updates this module and the players on the onn itself
+(smooth 24 Hz needs module 2026.11.26.10 or later)
 
 > **Smooth FEL playback.** FEL movies now play at 24 Hz with every frame shown once, with its
 > enhancement layer: no repeated frames, no dropped frames and no green flashes, on Dolby Vision TVs
@@ -59,7 +60,7 @@ below use real UHD Blu-ray FEL movies.*
 | **Box** | onn 4K Pro, 2nd generation (`jarvis2`, Amlogic S905X5M, Android TV 14) |
 | **Firmware** | `15016191` (Canada, URO3.260203.009.A2) or `15640252` (US, URO3.260203.035.A1). Any other build is refused at install and at load. |
 | **Root** | Magisk (tested with 30.7) |
-| **Player** | A FEL-aware player that feeds the enhancement layer to the module: VLC FEL or Kodi FEL from [ONN4k-FEL-Players](https://github.com/kushmint/ONN4k-FEL-Players). See [Players](#players). |
+| **Player** | A FEL-aware player that feeds the enhancement layer to the module: [signde](https://github.com/signde)'s VLC FEL or Kodi FEL. See [Players](#players). |
 | **Display** | A Dolby Vision TV (display-led), **or** an HDR10 TV / AVR chain that accepts 4:2:2 12-bit (LLDV). |
 
 Check your firmware build: **Settings → System → About → Android TV OS build**, or
@@ -125,11 +126,12 @@ adb reboot
 The first `su` from ADB makes Magisk ask on the TV whether to grant **Shell** root: allow it.
 After `adb reboot`, run `adb connect <box-ip>:5555` again before any further `adb` commands.
 
-To install the players over ADB as well (from [ONN4k-FEL-Players](https://github.com/kushmint/ONN4k-FEL-Players/releases)):
+To install signde's players over ADB as well (from the [VLC FEL](https://github.com/signde/vlc-fel-android/releases) and
+[Kodi FEL](https://github.com/signde/xbmc/releases) releases):
 
 ```sh
-adb install -r VLC-onn.apk
-adb install -r Kodi-onn.apk
+adb install -r VLC-FEL-<version>.apk
+adb install -r Kodi-Piers-FEL-<version>.apk
 adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow   # Kodi: file access, after install or reboot
 ```
 
@@ -278,9 +280,9 @@ below is from an older version and shows the old wording (screenshots can't capt
 A normal player (Netflix, Plex, stock ExoPlayer) only decodes the base layer, so FEL needs a
 player that also decodes the enhancement layer and hands it to this module through `/dev/dvfel`.
 
-Use the onn builds of signde's **VLC FEL** and **Kodi FEL** players from
-**[ONN4k-FEL-Players](https://github.com/kushmint/ONN4k-FEL-Players/releases)**, v2026.11.26 or later (`VLC-onn.apk`,
-`Kodi-onn.apk`). They install next to the stock VLC and Kodi (`org.videolan.vlc.fel`,
+Use [signde](https://github.com/signde)'s **[VLC FEL](https://github.com/signde/vlc-fel-android/releases)** (v0.1.3 or
+later) and **[Kodi FEL](https://github.com/signde/xbmc/releases)** (v22.0 experimental.4 or later), which support the onn.
+They replace the older builds from ONN4k-FEL-Players. They install next to the stock VLC and Kodi (`org.videolan.vlc.fel`,
 `org.xbmc.kodi.fel`). Install commands are under [Option B](#option-b-adb-from-a-computer).
 
 | Player | Notes |
@@ -288,8 +290,12 @@ Use the onn builds of signde's **VLC FEL** and **Kodi FEL** players from
 | **VLC FEL** | Plays at the current refresh rate (no automatic 24 Hz switch). Open it once and finish its welcome screens before the first video. |
 | **Kodi FEL** | Switches the TV to the movie's frame rate (23.976/24 Hz) when Kodi's *Adjust display refresh rate* is on, which is the default in this build. Kodi checks this module's display timing property: with an older module it stays at the current refresh rate while FEL plays. |
 
+**Have VLC or Kodi from ONN4k-FEL-Players?** signde's builds have a different signing key, so Android can't install them
+over the old ones. [onn Updater](https://github.com/kushmint/ONN4k-Module-Updater/releases/latest) moves you to signde's
+builds and keeps your settings. It can't do that if another profile on the onn has used that player.
+
 The onn changes to the players (S7D board support, the Codec2 enhancement-layer decoder, timing
-fixes) are being offered upstream to [signde/vlc-fel-android](https://github.com/signde/vlc-fel-android).
+fixes) are merged into signde's [vlc-fel-android](https://github.com/signde/vlc-fel-android) and [xbmc](https://github.com/signde/xbmc).
 
 The [settings app](#the-settings-app) shows **FEL playing: yes** while a FEL video is composed, and
 with the badge on, a short message names the Dolby Vision profile when a video starts.
@@ -563,7 +569,7 @@ This project wouldn't exist without it.
   library both players use (with **Team CoreELEC**).
 - **[signde](https://github.com/signde)**: the Fire TV Cube 3 port of that module
   ([firetv-passthrough](https://github.com/signde/firetv-passthrough)), which this onn module is ported
-  from, and the VLC FEL / Kodi FEL players the onn builds are based on.
+  from, and the VLC FEL / Kodi FEL players, which now support the onn.
 - **[avdvplus](https://github.com/avdvplus)** (CoreELEC Dolby Vision builds): the reference design for
   LLDV. This module's LLDV follows avdvplus's *"Player Led (DV as HDR10 422 12 Bit)"*: a forced
   low-latency Dolby Vision sink at a brightness target, the HDMI link held at 4:2:2 12-bit across mode
@@ -573,7 +579,7 @@ This project wouldn't exist without it.
   FEL library and built into the test player.
 - **[VideoLAN](https://www.videolan.org/) and [Team Kodi](https://kodi.tv/)**: VLC and Kodi, the players
   signde's FEL builds are based on.
-- onn 4K Pro port, LLDV, Magisk module, settings app and the onn player builds: **kushmint**.
+- onn 4K Pro port, LLDV, Magisk module, settings app and the onn changes to the players: **kushmint**.
 
 GPL-2.0-or-later. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Not affiliated with Dolby,
 onn or Amlogic.
