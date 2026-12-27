@@ -2,11 +2,14 @@ package org.dvfel.settings;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,6 +17,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -46,6 +50,13 @@ public class MainActivity extends Activity {
     static final String[] META_LABELS = {
         "A: brightness target (default)", "B: movie's own values *", "C: movie's values, capped *"};
 
+    // Colours of Google TV's own Settings app (TvSettingsTwoPanel, tp_* resources).
+    static final int PANE = 0xFF1E232C, PANE2 = 0xFF222730, BUTTON = 0xFF263041, FOCUS = 0xFFE8EAED;
+    static final int TEXT = 0xFFE8EAED, SUBTLE = 0x99E8EAED, DISABLED = 0x4DE8EAED, DARK = 0xFF0E0E0F;
+    static final int ON = 0xFFABC7FA, ON_FOCUSED = 0xFF0B57D0, OFF = 0xFF8A8A8A, NOTE = 0xFFFDD663;
+    static final int TOP = 68; // dp above the first choice and Apply, room for the title
+    static final int APPLY_ID = 201; // the choices use 1-4 and 101-103
+
     final Handler ui = new Handler(Looper.getMainLooper());
     RadioGroup modeGroup, metaGroup;
     boolean autoLldv = true;
@@ -73,7 +84,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.HORIZONTAL);
-        page.setPadding(dp(40), dp(20), dp(40), dp(16));
+        page.setBackgroundColor(PANE);
 
         LinearLayout left = column();
         LinearLayout right = column();
@@ -81,12 +92,23 @@ public class MainActivity extends Activity {
         ScrollView leftScroll = new ScrollView(this);
         leftScroll.setVerticalScrollBarEnabled(false);
         leftScroll.addView(left);
-        page.addView(leftScroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.1f));
+        leftScroll.setPadding(dp(40), 0, 0, dp(16));
+        // The title is as large as in Google TV's Settings and stays put above the choices.
+        TextView title = text("Dolby Vision FEL", 32, false);
+        title.setIncludeFontPadding(false);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setPadding(dp(40), dp(12), 0, 0);
+        LinearLayout leftPane = column();
+        leftPane.addView(title, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(TOP)));
+        leftPane.addView(leftScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        page.addView(leftPane, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.1f));
         page.addView(right, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        right.setPadding(dp(32), 0, 0, 0);
+        right.setPadding(dp(32), dp(TOP), dp(40), dp(16));
+        right.setBackgroundColor(PANE2);
 
-        left.addView(text("onn 4K Pro Dolby Vision FEL", 20, true));
-        left.addView(header("Output mode"));
+        TextView modeHeader = header("Output mode");
+        modeHeader.setPadding(0, 0, 0, dp(2));
+        left.addView(modeHeader);
         modeGroup = new RadioGroup(this);
         for (int i = 0; i < MODES.length; i++) modeGroup.addView(radio(MODE_LABELS[i], 1 + i));
         modeGroup.setOnCheckedChangeListener((g, id) -> updateEnabled());
@@ -96,13 +118,17 @@ public class MainActivity extends Activity {
 
         left.addView(header("LLDV brightness target"));
         nitsBar = new SeekBar(this);
+        styleSlider(nitsBar);
         nitsBar.setMax(NITS.length - 1);
         nitsBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean user) { nitsValue.setText(NITS[p] + " nits"); }
             public void onStartTrackingTouch(SeekBar s) {}
             public void onStopTrackingTouch(SeekBar s) {}
         });
-        left.addView(nitsBar);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        barLp.rightMargin = dp(12);
+        left.addView(nitsBar, barLp);
         nitsValue = text("", 16, true);
         nitsValue.setGravity(Gravity.CENTER_HORIZONTAL);
         left.addView(nitsValue);
@@ -110,17 +136,20 @@ public class MainActivity extends Activity {
         matchBox = new CheckBox(this);
         matchBox.setText("Match content (LLDV only for Dolby Vision video)");
         matchBox.setTextSize(13);
-        left.addView(matchBox);
+        styleChoice(matchBox);
+        left.addView(matchBox, hug());
 
         badgeBox = new CheckBox(this);
         badgeBox.setText("Show a badge when Dolby Vision playback starts");
         badgeBox.setTextSize(13);
-        left.addView(badgeBox);
+        styleChoice(badgeBox);
+        left.addView(badgeBox, hug());
 
         advancedBox = new CheckBox(this);
         advancedBox.setText("Advanced: HDR10 metadata for LLDV");
         advancedBox.setTextSize(13);
-        left.addView(advancedBox);
+        styleChoice(advancedBox);
+        left.addView(advancedBox, hug());
         advanced = new LinearLayout(this);
         advanced.setOrientation(LinearLayout.VERTICAL);
         metaGroup = new RadioGroup(this);
@@ -134,6 +163,7 @@ public class MainActivity extends Activity {
 
         applyButton = new Button(this);
         applyButton.setText("Apply");
+        applyButton.setId(APPLY_ID);
         applyButton.setTextSize(11.2f);
         styleApply(applyButton);
         applyButton.setOnClickListener(v -> apply());
@@ -158,7 +188,7 @@ public class MainActivity extends Activity {
         stockRow = column();
         stockWarning = text("Android's own Dolby Vision setting is OFF, so this Dolby Vision TV gets no Dolby Vision "
             + "(also not from this module). It stays off even if the module is removed.", 11, false);
-        stockWarning.setTextColor(Color.rgb(255, 200, 80));
+        stockWarning.setTextColor(NOTE);
         stockWarning.setPadding(0, dp(6), 0, 0);
         stockRow.addView(stockWarning);
         stockButton = new Button(this);
@@ -175,7 +205,7 @@ public class MainActivity extends Activity {
         stockRow.setVisibility(View.GONE);
         right.addView(stockRow);
         messageView = text("Waiting for the module...", 13, false);
-        messageView.setTextColor(Color.rgb(255, 200, 80));
+        messageView.setTextColor(NOTE);
         right.addView(messageView);
         right.addView(header("Status"));
         LinearLayout table = column();
@@ -185,16 +215,16 @@ public class MainActivity extends Activity {
             row.setPadding(0, 0, 0, dp(2));
             TextView name = text(r[1], 9.6f, false);
             name.setTypeface(Typeface.MONOSPACE);
-            name.setTextColor(Color.rgb(200, 200, 200));
+            name.setTextColor(TEXT);
             row.addView(name, new LinearLayout.LayoutParams(dp(94), LinearLayout.LayoutParams.WRAP_CONTENT));
             LinearLayout cell = column();
             TextView value = text("-", 9.6f, false);
             value.setTypeface(Typeface.MONOSPACE);
-            value.setTextColor(Color.WHITE);
+            value.setTextColor(ON);
             statusValues.put(r[0], value);
             cell.addView(value);
             TextView hint = text(r[2], 7.2f, false);
-            hint.setTextColor(Color.rgb(140, 140, 140));
+            hint.setTextColor(SUBTLE);
             cell.addView(hint);
             row.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             table.addView(row);
@@ -224,7 +254,12 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(poll);
     }
 
+    // A busy button is dimmed, not disabled: disabling it would move the highlight to another control.
+    // apply() and sendAction() ignore presses while they wait.
+    static void setBusy(Button b, boolean busy) { b.setAlpha(busy ? 0.5f : 1f); }
+
     void apply() {
+        if (pendingReq != 0 && !reqLate) return;
         int mode = Math.max(0, modeGroup.getCheckedRadioButtonId() - 1);
         int meta = Math.max(0, metaGroup.getCheckedRadioButtonId() - 101);
         pendingReq = System.currentTimeMillis();
@@ -237,9 +272,10 @@ public class MainActivity extends Activity {
             File tmp = new File(getFilesDir(), "request.tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(req.getBytes(StandardCharsets.UTF_8)); }
             if (!tmp.renameTo(new File(getFilesDir(), "request.conf"))) throw new Exception("rename failed");
-            applyButton.setEnabled(false);
+            setBusy(applyButton, true);
             messageView.setText("Applying...");
         } catch (Exception e) {
+            pendingReq = 0;
             messageView.setText("Could not save: " + e.getMessage());
         }
     }
@@ -259,8 +295,8 @@ public class MainActivity extends Activity {
                 out.write(("ACTION=" + name + "\nREQ=" + pendingAction + "\n").getBytes(StandardCharsets.UTF_8));
             }
             if (!tmp.renameTo(new File(getFilesDir(), "action.req"))) throw new Exception("rename failed");
-            reportButton.setEnabled(false);
-            stockButton.setEnabled(false);
+            setBusy(reportButton, true);
+            setBusy(stockButton, true);
             messageView.setText(waiting);
         } catch (Exception e) {
             pendingAction = 0;
@@ -271,8 +307,8 @@ public class MainActivity extends Activity {
     void actionDone(String result) {
         String name = pendingActionName;
         pendingAction = 0;
-        reportButton.setEnabled(true);
-        stockButton.setEnabled(true);
+        setBusy(reportButton, false);
+        setBusy(stockButton, false);
         if ("report".equals(name)) saveReport();
         else if ("1".equals(result) || "dv_enable=1".equals(result)) messageView.setText("Stock Dolby Vision is on again.");
         else messageView.setText("Stock Dolby Vision: " + result);
@@ -329,19 +365,19 @@ public class MainActivity extends Activity {
         }
         if (pendingReq != 0 && String.valueOf(pendingReq).equals(s.get("req"))) {
             pendingReq = 0;
-            applyButton.setEnabled(true);
+            setBusy(applyButton, false);
             messageView.setText("Applied.");
         } else if (pendingReq != 0 && !reqLate && now() - reqAsked > 30000) {
             reqLate = true;
-            applyButton.setEnabled(true);
+            setBusy(applyButton, false);
             messageView.setText("No answer from the module yet. This shows \"Applied\" once it answers.");
         }
         if (pendingAction != 0) {
             if (String.valueOf(pendingAction).equals(s.get("action"))) actionDone(s.get("action_result"));
             else if (!actionLate && now() - actionAsked > 30000) {
                 actionLate = true;
-                reportButton.setEnabled(true);
-                stockButton.setEnabled(true);
+                setBusy(reportButton, false);
+                setBusy(stockButton, false);
                 messageView.setText("No answer from the module yet. The result shows here once it answers.");
             }
         }
@@ -394,26 +430,65 @@ public class MainActivity extends Activity {
         statusValues.get(key).setText(v == null || v.isEmpty() ? "-" : v);
     }
 
-    // Grey at rest, dark yellow when focused, dimmed while applying.
+    // Highlighted controls are near white with dark text, as in the TV's Settings.
     void styleApply(Button b) {
-        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-        bg.addState(new int[] {-android.R.attr.state_enabled}, box(Color.rgb(60, 60, 60)));
-        bg.addState(new int[] {android.R.attr.state_focused}, box(Color.rgb(176, 128, 10)));
-        bg.addState(new int[] {android.R.attr.state_pressed}, box(Color.rgb(176, 128, 10)));
-        bg.addState(new int[] {}, box(Color.rgb(85, 85, 85)));
-        b.setBackground(bg);
-        b.setTextColor(new android.content.res.ColorStateList(
-            new int[][] {{-android.R.attr.state_enabled}, {}},
-            new int[] {Color.rgb(140, 140, 140), Color.WHITE}));
+        b.setBackground(background(BUTTON));
+        b.setTextColor(ink());
+        b.setAllCaps(false);
+        b.setStateListAnimator(null);
         b.setMinHeight(0);
         b.setMinimumHeight(0);
         b.setPadding(dp(13), dp(8), dp(13), dp(8));
     }
 
-    android.graphics.drawable.GradientDrawable box(int fill) {
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+    // Radio buttons and checkboxes.
+    void styleChoice(CompoundButton b) {
+        int c = android.R.attr.state_checked, f = android.R.attr.state_focused;
+        b.setBackground(background(Color.TRANSPARENT));
+        b.setTextColor(ink());
+        b.setButtonTintList(new ColorStateList(new int[][] {{-android.R.attr.state_enabled}, {c, f}, {f}, {c}, {}},
+            new int[] {0xFF616161, ON_FOCUSED, 0xFF5F6368, ON, OFF}));
+        b.setNextFocusRightId(APPLY_ID);
+        // Low rows, so the whole column fits on the screen with Advanced open (the platform's are 32 dp).
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setHeight(dp(28));
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        // The highlight ends just after the text.
+        b.setPadding(b.getPaddingLeft(), b.getPaddingTop(), dp(12), b.getPaddingBottom());
+    }
+
+    static LinearLayout.LayoutParams hug() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    void styleSlider(SeekBar b) {
+        ColorStateList on = new ColorStateList(
+            new int[][] {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}},
+            new int[] {0xFF616161, ON_FOCUSED, ON});
+        b.setProgressTintList(on);
+        b.setThumbTintList(on);
+        b.setProgressBackgroundTintList(ColorStateList.valueOf(OFF));
+        b.setBackground(background(Color.TRANSPARENT));
+        b.setSplitTrack(false);
+    }
+
+    static ColorStateList ink() {
+        return new ColorStateList(new int[][] {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}},
+            new int[] {DISABLED, DARK, TEXT});
+    }
+
+    StateListDrawable background(int rest) {
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[] {android.R.attr.state_focused}, box(FOCUS));
+        bg.addState(new int[] {}, box(rest));
+        return bg;
+    }
+
+    GradientDrawable box(int fill) {
+        GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
-        d.setCornerRadius(dp(6));
+        d.setCornerRadius(dp(8));
         return d;
     }
 
@@ -453,19 +528,20 @@ public class MainActivity extends Activity {
         r.setText(label);
         r.setId(id);
         r.setTextSize(14);
+        styleChoice(r);
         return r;
     }
 
     TextView header(String s) {
         TextView t = text(s, 15, true);
         t.setPadding(0, dp(10), 0, dp(2));
-        t.setTextColor(Color.rgb(120, 180, 255));
+        t.setTextColor(ON);
         return t;
     }
 
     TextView small(String s) {
         TextView t = text(s, 11, false);
-        t.setTextColor(Color.rgb(170, 170, 170));
+        t.setTextColor(SUBTLE);
         return t;
     }
 
@@ -473,6 +549,7 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
+        t.setTextColor(TEXT);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }

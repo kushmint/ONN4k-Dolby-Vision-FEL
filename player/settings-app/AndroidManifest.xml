@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.dvfel.settings"
-    android:versionCode="20261223"
-    android:versionName="2026.12.23.1">
+    android:versionCode="20261227"
+    android:versionName="2026.12.27.1">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -14,7 +14,7 @@
         android:label="Dolby Vision FEL"
         android:icon="@drawable/icon"
         android:banner="@drawable/banner"
-        android:theme="@android:style/Theme.DeviceDefault"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:allowBackup="false">
 
         <activity android:name=".MainActivity" android:exported="true">
