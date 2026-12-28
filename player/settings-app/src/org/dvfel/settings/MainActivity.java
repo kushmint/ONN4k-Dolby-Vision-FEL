@@ -386,7 +386,7 @@ public class MainActivity extends Activity {
 
     // key, name, what the line means
     static final String[][] ROWS = {
-        {"module", "Module", "kernel module version"},
+        {"module", "Module", "installed release and its kernel driver"},
         {"now", "Current Mode", "how the box is outputting right now"},
         {"fel", "FEL playing", "FEL video composing"},
         {"display_dv", "Display DV", "TV supports Dolby Vision"},
@@ -400,7 +400,13 @@ public class MainActivity extends Activity {
     final Map<String, TextView> statusValues = new HashMap<>();
 
     void showStatus(Map<String, String> s) {
-        set("module", "1".equals(s.get("loaded")) ? "loaded " + s.get("version") : "NOT LOADED");
+        // The driver keeps its own version: many releases ship the same one.
+        String rel = s.get("release");
+        boolean hasRel = rel != null && !rel.isEmpty();
+        if ("1".equals(s.get("loaded")))
+            set("module", hasRel ? rel + " (driver " + s.get("version") + ")" : "driver " + s.get("version"));
+        else
+            set("module", hasRel ? rel + ", driver NOT LOADED" : "NOT LOADED");
         String now = nowLabel(s.get("active"));
         // Display-led needs the box's own Dolby Vision setting: with it off the TV gets no Dolby Vision.
         // Display-led is idle until Dolby Vision video plays (the TV then switches itself).

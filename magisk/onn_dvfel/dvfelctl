@@ -87,8 +87,8 @@ set_nits() {
     *) return 1;;
   esac
   echo 235,1,70,208,0,69,11,$((STEP << 3)),134,96,118,143 > $P/vsvdb_data
-  X=$(tr -d ' \r\n' < $H/rawedid)
-  echo "load $X" > $H/edid
+  # 16 zeros = read the display again; loading a copy would pin it until a reboot (see lldv_setup.sh)
+  echo "load 0000000000000000" > $H/edid
   sleep 1
   echo Y > $P/dolby_vision_enable; echo $LPOL > $P/dolby_vision_policy
   echo "$NITS" > $M/lldv_peak_nits
@@ -165,7 +165,9 @@ apply() {
 status() {
   load
   echo "loaded=$(loaded && echo 1 || echo 0)"
+  # version = the kernel driver, which only changes in some releases; release = the installed module
   echo "version=$(cat /sys/module/dvfel/version 2>/dev/null)"
+  echo "release=$(grep -m1 '^version=' $MODDIR/module.prop | cut -d= -f2)"
   echo "firmware=$(getprop ro.build.version.incremental)"
   echo "MODE=$MODE"; echo "NITS=$NITS"; echo "META=$META"; echo "BADGE=$BADGE"; echo "WHEN=$WHEN"
   echo "desired=$(cat $DATA/desired 2>/dev/null)"
@@ -349,7 +351,7 @@ engine_watch() {
   while [ $i -lt $FAST_TICKS ]; do sleep $FAST_POLL; engine_check; i=$((i + 1)); done
 }
 monitor() {
-  was_asleep=0; was_fel=0; last_state=; tick=0; last_mode=; last_l=
+  was_asleep=0; was_fel=0; last_state=; tick=0; last_mode=; last_l=; last_ed=; due=0
   mark=$DATA/req_mark
   DVS=/sys/kernel/debug/dvfel/dvstream
   dvs_last=; IFS=' ' read -r dvs_last _ < $DVS 2>/dev/null
@@ -366,7 +368,21 @@ monitor() {
       [ "$act" = lldv ] && engine_watch &
     fi
     last_mode=$mode
-    if [ $was_asleep = 1 ]; then was_asleep=0; sleep 4; load; apply; last_state=; fi
+    if [ $was_asleep = 1 ]; then was_asleep=0; sleep 4; due=1; fi
+    # The output is picked from the display's EDID, which is empty while the display (or an AVR in
+    # standby) does not answer: wait for one. It can also change later without the mode going away, an
+    # AVR answers with its own while the TV is still starting, then with the TV's: pick again then.
+    ed=; IFS= read -r ed < $H/rawedid 2>/dev/null
+    if [ -n "$ed" ]; then
+      if [ $due = 1 ]; then due=0; load; apply; last_state=
+      elif [ "$ed" != "$last_ed" ]; then
+        # let the driver finish reading it: the capability files are empty until then
+        sleep 1; IFS= read -r ed < $H/rawedid 2>/dev/null
+        want=; load; IFS= read -r want < $DATA/desired 2>/dev/null
+        if [ -n "$ed" ] && [ "$(target)" != "$want" ]; then log "monitor: the display's EDID changed"; apply; last_state=; fi
+      fi
+      last_ed=$ed
+    fi
     # settings changed from the command line (dvfelctl set): engine_check must use the new policy
     cw=; while IFS= read -r kv; do case "$kv" in WHEN=*) cw=${kv#WHEN=};; esac; done < $CONF
     [ -n "$cw" ] && [ "$cw" != "$WHEN" ] && load

@@ -14,6 +14,10 @@ H=/sys/class/amhdmitx/amhdmitx0
 M=/sys/module/dvfel/parameters
 SAVED=/data/local/tmp/lldv.saved
 WANT=422,12bit
+# "load <16 zeros>" makes the driver read the display's EDID again, with force_vsvdb applied. Loading a
+# copy of the EDID instead pins it: every later hotplug then "uses the fixed edid" until a reboot, so an
+# EDID taken while the TV was still off behind an AVR kept a Dolby Vision TV on LLDV.
+REREAD=0000000000000000
 ARG=${1:-499}
 
 # The driver ends these lines with \n\r, so strip the \r before matching.
@@ -79,8 +83,7 @@ restore_all() {
   echo "$LL" > $P/dolby_vision_ll_policy
   [ -n "$OUT" ] && echo "$OUT" > $P/dv_ll_output_mode
   echo 0 > $P/force_vsvdb
-  X=$(tr -d ' \r\n' < $H/rawedid)
-  echo "load $X" > $H/edid
+  echo "load $REREAD" > $H/edid
   sleep 1
   preflight >/dev/null && [ -e $M/lldv_force_422 ] && set_link N
   # Engine state last: the mode changes above can switch it on or off again.
@@ -116,8 +119,7 @@ echo "POL=$(cat $P/dolby_vision_policy)" >> $SAVED
 # target_max_pq_v2 = (PQ12(nits) - 2055) / 65
 echo 235,1,70,208,0,69,11,$((STEP << 3)),134,96,118,143 > $P/vsvdb_data || exit 3
 echo 5 > $P/force_vsvdb || exit 4
-X=$(tr -d ' \r\n' < $H/rawedid)
-echo "load $X" > $H/edid || exit 5
+echo "load $REREAD" > $H/edid || exit 5
 sleep 1
 if ! grep -q LL_YCbCr_422_12BIT $H/dv_cap; then
   echo "FAILED: forced sink does not report low-latency 4:2:2 12-bit"
