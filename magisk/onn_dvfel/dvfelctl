@@ -119,10 +119,11 @@ session_on() {
         [ "$(cat $M/lldv_peak_nits)" = "$NITS" ] || set_nits
       elif ! EARLY=1 sh $LS "$NITS"; then
         log "session: LLDV setup failed, playing the HDR10 base layer"; D=off
+        echo off > $DATA/active
         engine_off_idle
       fi
       [ "$D" = lldv ] && { set_meta; echo $LPOL > $P/dolby_vision_policy; };;
-    off) engine_off_idle;;
+    off) echo off > $DATA/active; engine_off_idle;;
   esac
   echo "$D" > $DATA/active
   log "session on: $D nits=$NITS meta=$META link=$(link)"
@@ -350,7 +351,24 @@ engine_watch() {
   i=0
   while [ $i -lt $FAST_TICKS ]; do sleep $FAST_POLL; engine_check; i=$((i + 1)); done
 }
+GUARD_POLL=0.1
+engine_guard() {
+  g=$DATA/guard.fifo
+  rm -f $g
+  mkfifo $g && exec 9<>$g || return
+  rm -f $g
+  while true; do
+    IFS= read -r -t $GUARD_POLL v <&9
+    IFS= read -r v < $P/dolby_vision_enable
+    [ "$v" = Y ] && continue
+    IFS= read -r v < /sys/class/display/mode
+    [ "$v" = dummy_l ] && continue
+    load
+    engine_check
+  done
+}
 monitor() {
+  engine_guard &
   was_asleep=0; was_fel=0; last_state=; tick=0; last_mode=; last_l=; last_ed=; due=0
   mark=$DATA/req_mark
   DVS=/sys/kernel/debug/dvfel/dvstream
